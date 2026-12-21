@@ -3,13 +3,29 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Omn1-team</title>
+  <title>OMN1 Teams</title>
 
   <!-- Supabase JS & LiveKit Client SDK -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
 
   <style>
+    :root {
+      --bg: #080d0b;
+      --bg-card: #0e1412;
+      --bg-card-hover: #131c18;
+      --bg-input: #070b0a;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-green: rgba(16, 185, 129, 0.28);
+      --green: #10c98f;
+      --green-dark: #0ba373;
+      --green-soft: rgba(16, 201, 143, 0.12);
+      --text: #f3f7f5;
+      --muted: #98a8a2;
+      --danger: #ef4444;
+      --amber: #f59e0b;
+    }
+
     * {
       box-sizing: border-box;
       margin: 0;
@@ -18,13 +34,14 @@
     }
 
     body {
-      background: #0b1120;
-      color: #f8fafc;
+      background: var(--bg);
+      color: var(--text);
       min-height: 100vh;
-      overflow: hidden;
+      overflow-x: hidden;
     }
 
     .hidden { display: none !important; }
+    .accent { color: var(--green); }
 
     /* Toast notification */
     #appToast {
@@ -34,20 +51,20 @@
       transform: translateX(-50%);
       padding: 10px 18px;
       border-radius: 999px;
-      background: rgba(15, 23, 42, 0.95);
-      border: 1px solid rgba(148, 163, 184, 0.25);
-      color: #f8fafc;
+      background: rgba(14, 20, 18, 0.96);
+      border: 1px solid var(--border-green);
+      color: var(--text);
       font-size: 13px;
       font-weight: 500;
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.2s ease;
       z-index: 300;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
     }
     #appToast.show { opacity: 1; }
 
-    /* Floating reactions layer */
+    /* Floating reactions */
     #reactionLayer {
       position: fixed;
       inset: 0;
@@ -68,141 +85,483 @@
       100% { transform: translateY(-260px) scale(1.25); opacity: 0; }
     }
 
-    /* ================= AUTH SCREEN ================= */
+    /* Recording indicator pulse */
+    @keyframes recPulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+    .rec-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ef4444;
+      animation: recPulse 1.1s infinite;
+    }
+
+    /* ================= AUTH SCREEN (Split-screen OMN1 Teams) ================= */
     #authScreen {
       min-height: 100vh;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-    }
-    .auth-hero {
-      background: radial-gradient(circle at top left, #1d4ed8 0%, #0f172a 65%);
-      padding: 48px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      gap: 16px;
-    }
-    .auth-hero h1 { font-size: 42px; font-weight: 700; letter-spacing: -0.02em; }
-    .auth-hero p { font-size: 16px; color: #cbd5e1; max-width: 440px; line-height: 1.6; }
-    .auth-panel {
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 32px;
-      background: #0b1120;
+      padding: 24px;
+      background: var(--bg);
     }
 
-    .card {
+    .auth-shell {
       width: 100%;
+      max-width: 1040px;
+      display: grid;
+      grid-template-columns: 1.08fr 0.92fr;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65);
+    }
+
+    .auth-left {
+      padding: 44px 42px;
+      background:
+        radial-gradient(circle at 12% 8%, rgba(16, 201, 143, 0.22), transparent 52%),
+        linear-gradient(160deg, #0b1914 0%, #09110e 100%);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 28px;
+    }
+
+    .pill-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(16, 201, 143, 0.1);
+      border: 1px solid var(--border-green);
+      color: var(--green);
+      font-size: 12px;
+      font-weight: 600;
+      width: fit-content;
+    }
+    .pill-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+    }
+
+    .auth-left h1 {
+      font-size: 38px;
+      line-height: 1.12;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-top: 16px;
+    }
+    .auth-left .lead {
+      font-size: 14.5px;
+      color: var(--muted);
+      line-height: 1.6;
+      margin-top: 12px;
       max-width: 440px;
-      background: rgba(15, 23, 42, 0.95);
-      border: 1px solid rgba(148, 163, 184, 0.2);
-      border-radius: 16px;
-      padding: 28px;
-      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.4);
     }
-    .card h2 { font-size: 22px; margin-bottom: 6px; }
-    .card .subtitle { font-size: 13px; color: #94a3b8; margin-bottom: 20px; }
 
-    .field { margin-bottom: 14px; }
-    .field label { display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 6px; }
-    .field input {
+    .feature-checklist {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-top: 24px;
+    }
+    .feature-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .check-box {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--green-soft);
+      border: 1px solid var(--border-green);
+      color: var(--green);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .feature-item strong { display: block; font-size: 13.5px; color: var(--text); }
+    .feature-item span { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+
+    .auth-stats {
+      display: flex;
+      gap: 32px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+    .stat-val { font-size: 18px; font-weight: 800; color: var(--green); }
+    .stat-lbl { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+    .auth-right {
+      padding: 44px 40px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      background: #0c1110;
+    }
+    .brand-title { text-align: center; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
+    .brand-sub { text-align: center; font-size: 13.5px; color: var(--muted); margin-top: 6px; margin-bottom: 26px; }
+
+    .auth-input-wrap { position: relative; margin-bottom: 14px; }
+    .auth-input {
       width: 100%;
-      padding: 11px 12px;
+      padding: 12px 14px;
       border-radius: 10px;
-      border: 1px solid rgba(148, 163, 184, 0.25);
-      background: #0f172a;
-      color: #f8fafc;
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      color: var(--text);
       font-size: 14px;
       outline: none;
+      transition: border-color 0.15s ease;
     }
-    .field input:focus { border-color: #3b82f6; }
+    .auth-input:focus { border-color: var(--green); }
+    .auth-input.with-eye { padding-right: 42px; }
 
-    .avatar-row {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 14px;
-    }
-    .avatar-preview {
-      width: 48px;
-      height: 48px;
-      border-radius: 50%;
-      object-fit: cover;
-      background: linear-gradient(135deg, #2563eb, #7c3aed);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 700;
-      font-size: 18px;
-      color: #fff;
-      flex-shrink: 0;
-      border: 2px solid rgba(148, 163, 184, 0.35);
-      overflow: hidden;
-    }
-    .avatar-preview img { width: 100%; height: 100%; object-fit: cover; }
-
-    .btn-primary {
-      width: 100%;
-      padding: 11px 14px;
-      border: none;
-      border-radius: 10px;
-      background: #2563eb;
-      color: #fff;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-      margin-top: 4px;
-    }
-    .btn-primary:hover { background: #1d4ed8; }
-
-    .btn-link {
+    .eye-btn {
+      position: absolute;
+      right: 10px;
+      top: 50%;
+      transform: translateY(-50%);
       background: none;
       border: none;
-      color: #60a5fa;
-      font-size: 13px;
+      color: var(--muted);
       cursor: pointer;
-      margin-top: 14px;
-      display: block;
-      width: 100%;
-      text-align: center;
+      font-size: 16px;
+      padding: 4px;
     }
+    .eye-btn:hover { color: var(--text); }
 
-    /* ================= LOBBY SCREEN ================= */
-    #lobbyScreen {
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 84px 24px 24px;
-    }
-    .lobby-header {
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: 64px;
-      padding: 0 24px;
+    .auth-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
-      background: rgba(15, 23, 42, 0.88);
-      backdrop-filter: blur(10px);
-      z-index: 20;
+      font-size: 12.5px;
+      color: var(--muted);
+      margin: 4px 0 18px;
     }
+    .remember-label { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+    .remember-label input { accent-color: var(--green); }
+    .link-green { color: var(--green); background: none; border: none; font-size: 12.5px; cursor: pointer; font-weight: 500; }
+    .link-green:hover { text-decoration: underline; }
+
+    .btn-green {
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 10px;
+      background: var(--green);
+      color: #04130d;
+      font-size: 14.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+    .btn-green:hover { background: #16df9f; }
+    .btn-green:active { transform: scale(0.985); }
+
+    .btn-outline-green {
+      padding: 10px 18px;
+      border-radius: 10px;
+      border: 1px solid var(--border-green);
+      background: var(--green-soft);
+      color: var(--green);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-outline-green:hover { background: rgba(16, 201, 143, 0.22); }
+
+    .auth-toggle-btn { background: none; border: none; color: var(--muted); font-size: 13px; cursor: pointer; margin-top: 16px; text-align: center; }
+    .auth-toggle-btn:hover { color: var(--text); }
+    .auth-footer { text-align: center; font-size: 11.5px; color: #6b7d76; margin-top: 28px; line-height: 1.5; }
+
+    
+    /* ================= MFA / GOOGLE AUTHENTICATOR ================= */
+    .mfa-box {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      text-align: center;
+    }
+    .mfa-qr-wrap {
+      background: #ffffff;
+      padding: 12px;
+      border-radius: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .mfa-qr-wrap img, .mfa-qr-wrap svg {
+      width: 170px;
+      height: 170px;
+      display: block;
+    }
+    .mfa-secret-chip {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      color: var(--green);
+      background: var(--bg-input);
+      border: 1px dashed var(--border-green);
+      padding: 8px 10px;
+      border-radius: 8px;
+      word-break: break-all;
+      user-select: all;
+    }
+    .mfa-code-input {
+      text-align: center;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.35em;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .mfa-note {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    /* ================= LOBBY DASHBOARD (Enhanced OMN1 Teams) ================= */
+    #lobbyScreen {
+      min-height: 100vh;
+      padding: 20px 28px 44px;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    .lobby-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+      gap: 12px;
+    }
+    .lobby-brand { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 800; letter-spacing: -0.02em; }
+    .lobby-user-bar { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--muted); }
+    .topbar-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #10c98f, #0d9488);
+      color: #04130d;
+      font-weight: 800;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      border: 2px solid var(--border-green);
+      flex-shrink: 0;
+    }
+    .topbar-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+    .hero-banner {
+      padding: 32px 36px;
+      border-radius: 18px;
+      background:
+        radial-gradient(circle at 12% 20%, rgba(16, 201, 143, 0.18), transparent 48%),
+        linear-gradient(135deg, #0b1914 0%, #0d1311 100%);
+      border: 1px solid var(--border-green);
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    .hero-badge {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(16, 201, 143, 0.1);
+      border: 1px solid var(--border-green);
+      color: var(--green);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+    .hero-banner h1 { font-size: 32px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 8px; }
+    .hero-banner p { font-size: 14px; color: var(--muted); max-width: 560px; line-height: 1.55; }
+
+    .hero-clock {
+      text-align: right;
+      min-width: 170px;
+    }
+    .clock-time { font-size: 28px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+    .clock-date { font-size: 12.5px; color: var(--green); margin-top: 2px; font-weight: 500; }
+
+    /* Quick Stats Row */
+    .stats-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .stat-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: var(--green-soft);
+      border: 1px solid var(--border-green);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+    .stat-num { font-size: 19px; font-weight: 800; color: var(--text); }
+    .stat-label { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+
+    /* 3 Main Action Cards */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .dash-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .dash-card h3 { font-size: 15.5px; font-weight: 700; }
+    .dash-card p { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+
+    .join-row { display: flex; gap: 8px; margin-top: auto; }
+
+    /* Profile Picture Dropzone (easy upload + drag & drop) */
+    .profile-upload-zone {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1.5px dashed var(--border-green);
+      background: rgba(16, 201, 143, 0.04);
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+      margin-top: auto;
+    }
+    .profile-upload-zone:hover, .profile-upload-zone.dragover {
+      background: rgba(16, 201, 143, 0.12);
+      border-color: var(--green);
+    }
+    .avatar-lg-preview {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #10c98f, #0d9488);
+      color: #04130d;
+      font-weight: 800;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+      border: 2px solid var(--border-green);
+    }
+    .avatar-lg-preview img { width: 100%; height: 100%; object-fit: cover; }
+    .upload-copy strong { display: block; font-size: 13px; color: var(--text); }
+    .upload-copy span { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .remove-avatar-btn {
+      background: none;
+      border: none;
+      color: #fca5a5;
+      font-size: 11.5px;
+      cursor: pointer;
+      text-align: left;
+      padding: 0;
+    }
+    .remove-avatar-btn:hover { text-decoration: underline; }
+
+    /* Bottom Dashboard Row: Recent Rooms + Saved AI Transcripts */
+    .dashboard-bottom-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 16px;
+    }
+    .recent-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px 22px;
+    }
+    .recent-card h3 { font-size: 15px; font-weight: 700; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; }
+    .recent-list { display: flex; flex-wrap: wrap; gap: 10px; }
+    .recent-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .recent-chip:hover { border-color: var(--green); color: var(--green); }
+    .recent-empty { font-size: 12.5px; color: var(--muted); }
+
+    .saved-transcript-item {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+      font-size: 12.5px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .saved-transcript-item:last-child { margin-bottom: 0; }
+    .saved-transcript-meta strong { display: block; color: var(--text); font-size: 13px; }
+    .saved-transcript-meta span { color: var(--muted); font-size: 11px; }
 
     /* ================= MEETING SCREEN ================= */
     #meetingScreen {
       position: relative;
       height: 100vh;
       width: 100vw;
-      background: #020617;
+      background: #050807;
       padding-bottom: 76px;
       display: flex;
     }
-
     #remoteAudioContainer { display: none; }
 
     #videoGrid {
@@ -215,13 +574,12 @@
       overflow-y: auto;
     }
 
-    /* Video Tile */
     .video-tile {
       position: relative;
       aspect-ratio: 16 / 9;
       border-radius: 16px;
-      background: #0f172a;
-      border: 2px solid rgba(148, 163, 184, 0.18);
+      background: #0e1412;
+      border: 2px solid var(--border);
       overflow: hidden;
       display: flex;
       align-items: center;
@@ -229,46 +587,54 @@
       transition: border-color 0.2s ease, box-shadow 0.2s ease;
     }
     .video-tile.speaking {
-      border-color: #3b82f6;
-      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.35);
+      border-color: var(--green);
+      box-shadow: 0 0 0 3px rgba(16, 201, 143, 0.28);
     }
-    .video-tile.screen-share {
-      grid-column: 1 / -1;
-      max-height: 62vh;
-      background: #000;
-    }
+    .video-tile.screen-share { grid-column: 1 / -1; max-height: 62vh; background: #000; }
     .video-tile video {
       width: 100%;
       height: 100%;
       object-fit: cover;
       display: block;
     }
-    .video-tile.local video.camera-video {
+    .video-tile.local video.camera-video { transform: scaleX(-1); }
+    .video-tile.cam-off video.camera-video { opacity: 0; pointer-events: none; }
+
+    /* Live canvas overlay for real background replacement when camera is ON */
+    .video-tile canvas.bg-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: none;
       transform: scaleX(-1);
     }
-    .video-tile.cam-off video.camera-video {
-      opacity: 0;
-      pointer-events: none;
-    }
+    .video-tile.has-bg-effect:not(.cam-off) video.camera-video { opacity: 0; }
+    .video-tile.has-bg-effect:not(.cam-off) canvas.bg-canvas { display: block; }
 
-    /* Tile Backgrounds (visible when camera is off or around avatar) */
+    /* Tile Backgrounds (visible when camera is off) */
     .video-tile.bg-gradient .tile-avatar {
-      background: linear-gradient(135deg, rgba(30, 58, 138, 0.92), rgba(49, 46, 129, 0.92), rgba(15, 23, 42, 0.95));
+      background: linear-gradient(135deg, rgba(6, 78, 59, 0.92), rgba(15, 23, 42, 0.95));
     }
     .video-tile.bg-office .tile-avatar {
-      background: linear-gradient(rgba(15, 23, 42, 0.45), rgba(15, 23, 42, 0.65)),
+      background: linear-gradient(rgba(8, 13, 11, 0.48), rgba(8, 13, 11, 0.68)),
         url('https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1200&q=80') center/cover no-repeat;
     }
     .video-tile.bg-studio .tile-avatar {
-      background: linear-gradient(rgba(15, 23, 42, 0.45), rgba(15, 23, 42, 0.65)),
+      background: linear-gradient(rgba(8, 13, 11, 0.48), rgba(8, 13, 11, 0.68)),
         url('https://images.unsplash.com/photo-1518640467707-6811f4a6ab73?auto=format&fit=crop&w=1200&q=80') center/cover no-repeat;
     }
     .video-tile.bg-library .tile-avatar {
-      background: linear-gradient(rgba(15, 23, 42, 0.45), rgba(15, 23, 42, 0.65)),
+      background: linear-gradient(rgba(8, 13, 11, 0.48), rgba(8, 13, 11, 0.68)),
         url('https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=1200&q=80') center/cover no-repeat;
     }
+    .video-tile.bg-custom .tile-avatar {
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+    }
 
-    /* Profile picture / Avatar shown when camera is OFF */
     .tile-avatar {
       position: absolute;
       inset: 0;
@@ -277,7 +643,7 @@
       align-items: center;
       justify-content: center;
       gap: 10px;
-      background: radial-gradient(circle at center, rgba(30, 41, 59, 0.85), rgba(15, 23, 42, 0.96));
+      background: radial-gradient(circle at center, rgba(16, 40, 32, 0.8), rgba(8, 13, 11, 0.96));
     }
     .video-tile.cam-off .tile-avatar { display: flex; }
 
@@ -285,38 +651,30 @@
       width: 96px;
       height: 96px;
       border-radius: 50%;
-      background: linear-gradient(135deg, #2563eb, #7c3aed);
+      background: linear-gradient(135deg, #10c98f, #0d9488);
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 36px;
-      font-weight: 700;
-      color: #fff;
+      font-weight: 800;
+      color: #04130d;
       overflow: hidden;
-      border: 3px solid rgba(255, 255, 255, 0.18);
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+      border: 3px solid rgba(16, 201, 143, 0.45);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
     }
-    .avatar-circle img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
+    .avatar-circle img { width: 100%; height: 100%; object-fit: cover; }
+    .cam-off-label { font-size: 11.5px; color: rgba(243, 247, 245, 0.72); background: rgba(5, 8, 7, 0.55); padding: 3px 10px; border-radius: 999px; }
 
-    /* Tile badges */
     .tile-name {
       position: absolute;
       left: 10px;
       bottom: 10px;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
       padding: 5px 10px;
       border-radius: 999px;
-      background: rgba(2, 6, 23, 0.72);
-      backdrop-filter: blur(6px);
+      background: rgba(5, 8, 7, 0.78);
       font-size: 12px;
       font-weight: 500;
-      color: #f8fafc;
+      z-index: 3;
     }
     .tile-hand {
       position: absolute;
@@ -325,18 +683,19 @@
       padding: 4px 10px;
       border-radius: 999px;
       background: #f59e0b;
-      color: #0f172a;
+      color: #050807;
       font-size: 12px;
       font-weight: 700;
       display: none;
+      z-index: 3;
     }
     .video-tile.hand-raised .tile-hand { display: inline-flex; }
 
-    /* Sidebars (Chat & Participants) */
+    /* Drawers */
     .side-drawer {
-      width: 320px;
-      background: rgba(15, 23, 42, 0.96);
-      border-left: 1px solid rgba(148, 163, 184, 0.16);
+      width: 340px;
+      background: #0c1210;
+      border-left: 1px solid var(--border);
       display: none;
       flex-direction: column;
       height: calc(100vh - 76px);
@@ -346,7 +705,7 @@
       padding: 14px 16px;
       font-weight: 600;
       font-size: 14px;
-      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      border-bottom: 1px solid var(--border);
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -360,8 +719,31 @@
       gap: 8px;
     }
 
+    /* Private Message selector row inside Chat */
+    .chat-target-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(16, 201, 143, 0.04);
+      font-size: 12px;
+    }
+    .chat-target-bar label { color: var(--muted); white-space: nowrap; }
+    .chat-target-select {
+      flex: 1;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      color: var(--text);
+      font-size: 12px;
+      outline: none;
+    }
+    .chat-target-select:focus { border-color: var(--green); }
+
     .chat-msg {
-      background: rgba(30, 41, 59, 0.9);
+      background: #141c19;
       padding: 8px 10px;
       border-radius: 10px;
       font-size: 13px;
@@ -369,22 +751,39 @@
       word-break: break-word;
     }
     .chat-msg.self {
-      background: rgba(37, 99, 235, 0.35);
+      background: rgba(16, 201, 143, 0.18);
+      border: 1px solid var(--border-green);
       align-self: flex-end;
     }
+    .chat-msg.private {
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      background: rgba(245, 158, 11, 0.12);
+    }
+    .pm-tag {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--amber);
+      background: rgba(245, 158, 11, 0.18);
+      padding: 1px 6px;
+      border-radius: 4px;
+      margin-right: 5px;
+    }
+
     .chat-input-row {
       display: flex;
       gap: 8px;
       padding: 10px;
-      border-top: 1px solid rgba(148, 163, 184, 0.16);
+      border-top: 1px solid var(--border);
     }
     .chat-input-row input {
       flex: 1;
       padding: 9px 10px;
       border-radius: 8px;
-      border: 1px solid rgba(148, 163, 184, 0.25);
-      background: #0f172a;
-      color: #f8fafc;
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      color: var(--text);
       font-size: 13px;
     }
 
@@ -394,73 +793,109 @@
       justify-content: space-between;
       padding: 8px 10px;
       border-radius: 10px;
-      background: rgba(30, 41, 59, 0.7);
+      background: #141c19;
       font-size: 13px;
+      gap: 8px;
+    }
+    .p-dm-btn {
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border-green);
+      background: var(--green-soft);
+      color: var(--green);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .p-dm-btn:hover { background: rgba(16, 201, 143, 0.25); }
+
+    /* AI Transcript Drawer items */
+    .transcript-line {
+      background: #141c19;
+      border-left: 2px solid var(--green);
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      line-height: 1.45;
+    }
+    .transcript-line .t-meta { font-size: 11px; color: var(--green); font-weight: 600; margin-bottom: 2px; }
+    .ai-summary-box {
+      background: rgba(16, 201, 143, 0.08);
+      border: 1px solid var(--border-green);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 12.5px;
+      line-height: 1.5;
+      margin: 10px 12px 0;
+    }
+    .ai-summary-box h4 { color: var(--green); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px; }
+    .transcript-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 10px 12px;
+      border-top: 1px solid var(--border);
     }
 
-    /* Organized 3-zone bottom meeting bar */
+    /* Organized 3-zone meeting toolbar */
     .meeting-controls-bar {
       position: fixed;
       left: 0;
       right: 0;
       bottom: 0;
       height: 76px;
-      padding: 0 18px;
+      padding: 0 16px;
       display: grid;
       grid-template-columns: 1fr auto 1fr;
       align-items: center;
-      gap: 10px;
-      background: rgba(15, 23, 42, 0.92);
+      gap: 8px;
+      background: rgba(10, 15, 13, 0.94);
       backdrop-filter: blur(12px);
-      border-top: 1px solid rgba(148, 163, 184, 0.16);
+      border-top: 1px solid var(--border);
       z-index: 40;
     }
-    .controls-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .controls-center { display: flex; align-items: center; gap: 8px; justify-content: center; }
-    .controls-right { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+    .controls-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .controls-center { display: flex; align-items: center; gap: 6px; justify-content: center; }
+    .controls-right { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
 
     .room-chip {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 7px 12px;
+      gap: 7px;
+      padding: 7px 11px;
       border-radius: 999px;
-      background: rgba(30, 41, 59, 0.9);
-      border: 1px solid rgba(148, 163, 184, 0.2);
-      color: #e2e8f0;
+      background: #121a17;
+      border: 1px solid var(--border);
+      color: var(--text);
       font-size: 12px;
       font-weight: 600;
       white-space: nowrap;
     }
-    .timer-text { color: #94a3b8; font-weight: 500; }
+    .timer-text { color: var(--muted); font-weight: 500; }
 
     .ctrl-btn {
       position: relative;
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      padding: 9px 12px;
-      border-radius: 12px;
-      border: 1px solid rgba(148, 163, 184, 0.2);
-      background: rgba(30, 41, 59, 0.92);
-      color: #f8fafc;
-      font-size: 12.5px;
+      gap: 4px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #141c19;
+      color: var(--text);
+      font-size: 12px;
       font-weight: 500;
       cursor: pointer;
       white-space: nowrap;
-      transition: background 0.15s ease, transform 0.1s ease;
+      transition: background 0.15s ease, border-color 0.15s ease;
     }
-    .ctrl-btn:hover { background: rgba(51, 65, 85, 0.95); }
-    .ctrl-btn:active { transform: scale(0.97); }
-    .ctrl-btn.active { background: #2563eb; border-color: #3b82f6; }
-    .ctrl-btn.danger { background: #dc2626; border-color: #ef4444; }
+    .ctrl-btn:hover { background: #1d2924; }
+    .ctrl-btn.active { background: var(--green); border-color: var(--green); color: #04130d; font-weight: 600; }
+    .ctrl-btn.recording { background: rgba(239, 68, 68, 0.2); border-color: #ef4444; color: #fecaca; }
+    .ctrl-btn.danger { background: #dc2626; border-color: #ef4444; color: #fff; }
     .ctrl-btn.danger:hover { background: #b91c1c; }
-    .ctrl-btn.logout-btn {
-      background: transparent;
-      border-color: rgba(248, 113, 113, 0.45);
-      color: #fca5a5;
-    }
-    .ctrl-btn.logout-btn:hover { background: rgba(239, 68, 68, 0.18); color: #fecaca; }
+    .ctrl-btn.logout-btn { background: transparent; border-color: rgba(248, 113, 113, 0.4); color: #fca5a5; }
+    .ctrl-btn.logout-btn:hover { background: rgba(239, 68, 68, 0.16); color: #fecaca; }
 
     .badge-dot {
       position: absolute;
@@ -470,7 +905,7 @@
       height: 18px;
       padding: 0 5px;
       border-radius: 999px;
-      background: #ef4444;
+      background: var(--danger);
       color: #fff;
       font-size: 10px;
       font-weight: 700;
@@ -480,40 +915,36 @@
     }
     .badge-dot.show { display: flex; }
 
-    /* Popovers (Reactions & Backgrounds) */
     .popover-wrap { position: relative; }
     .popover-menu {
       position: absolute;
-      bottom: 52px;
+      bottom: 50px;
       left: 50%;
       transform: translateX(-50%);
       display: none;
       gap: 6px;
       padding: 8px 10px;
       border-radius: 14px;
-      background: #0f172a;
-      border: 1px solid rgba(148, 163, 184, 0.25);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      background: #0e1412;
+      border: 1px solid var(--border);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
       z-index: 60;
       white-space: nowrap;
     }
     .popover-menu.open { display: flex; }
-    .bg-popover {
-      flex-direction: column;
-      min-width: 180px;
-    }
+    .bg-popover { flex-direction: column; min-width: 210px; }
     .bg-option {
       text-align: left;
       background: transparent;
       border: none;
-      color: #e2e8f0;
-      font-size: 13px;
+      color: var(--text);
+      font-size: 12.5px;
       padding: 8px 10px;
       border-radius: 8px;
       cursor: pointer;
     }
-    .bg-option:hover, .bg-option.selected { background: rgba(59, 130, 246, 0.28); color: #fff; }
-
+    .bg-option:hover, .bg-option.selected { background: var(--green-soft); color: var(--green); }
+    .bg-divider { height: 1px; background: var(--border); margin: 4px 0; }
     .reaction-emoji {
       font-size: 20px;
       background: transparent;
@@ -524,21 +955,19 @@
     }
     .reaction-emoji:hover { background: rgba(255, 255, 255, 0.1); transform: scale(1.15); }
 
-    @media (max-width: 1024px) {
-      #authScreen { grid-template-columns: 1fr; }
-      .auth-hero { display: none; }
-      .meeting-controls-bar {
-        grid-template-columns: 1fr;
-        height: auto;
-        padding: 10px;
-        gap: 6px;
-      }
-      .controls-left, .controls-center, .controls-right {
-        justify-content: center;
-        flex-wrap: wrap;
-      }
+    @media (max-width: 1120px) {
+      .stats-strip { grid-template-columns: repeat(2, 1fr); }
+      .dashboard-bottom-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 980px) {
+      .auth-shell { grid-template-columns: 1fr; }
+      .auth-left { display: none; }
+      .dashboard-grid { grid-template-columns: 1fr; }
+      .hero-clock { text-align: left; }
+      .meeting-controls-bar { grid-template-columns: 1fr; height: auto; padding: 10px; gap: 6px; }
+      .controls-left, .controls-center, .controls-right { justify-content: center; flex-wrap: wrap; }
       .ctrl-btn { padding: 7px 10px; font-size: 11.5px; }
-      .side-drawer { position: fixed; right: 0; top: 0; bottom: 76px; z-index: 50; }
+      .side-drawer { position: fixed; right: 0; top: 0; bottom: 76px; z-index: 50; width: 100%; max-width: 360px; }
     }
   </style>
 </head>
@@ -550,62 +979,233 @@
 
   <!-- ================= AUTH SCREEN ================= -->
   <div id="authScreen">
-    <div class="auth-hero">
-      <h1>Omn1-team</h1>
-      <p>Fast, secure video meetings powered by LiveKit Cloud and Supabase Auth. Sign in to create or join a room instantly.</p>
-    </div>
+    <div class="auth-shell">
+      <div class="auth-left">
+        <div>
+          <span class="pill-badge"><span class="pill-dot"></span> Browser-First · No Downloads Required</span>
+          <h1>Meet faster with <span class="accent">OMN1</span> Teams</h1>
+          <p class="lead">
+            Crystal-clear WebRTC video meetings built for modern teams — launch rooms in seconds with studio backgrounds, AI transcripts, recording, private chat, and host controls.
+          </p>
 
-    <div class="auth-panel">
-      <div class="card">
-        <h2 id="authTitle">Sign in</h2>
-        <p class="subtitle">Access your Omn1-team workspace</p>
-
-        <div class="field">
-          <label for="authEmail">Email</label>
-          <input id="authEmail" type="email" placeholder="you@example.com" />
+          <div class="feature-checklist">
+            <div class="feature-item">
+              <div class="check-box">✓</div>
+              <div>
+                <strong>Up to 100 Participants</strong>
+                <span>Adaptive HD streaming keeps small huddles and town halls smooth.</span>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="check-box">✓</div>
+              <div>
+                <strong>Private DMs, Emojis &amp; Raise Hand</strong>
+                <span>Message everyone or send private messages directly to a teammate.</span>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="check-box">✓</div>
+              <div>
+                <strong>Custom Backgrounds &amp; Blur</strong>
+                <span>Use studio wallpapers, blur, or upload your own background image.</span>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="check-box">✓</div>
+              <div>
+                <strong>Recording &amp; AI Transcription</strong>
+                <span>Record calls locally and generate live transcripts &amp; AI summaries.</span>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div class="field">
-          <label for="authPassword">Password</label>
-          <input id="authPassword" type="password" placeholder="••••••••" />
+        <div class="auth-stats">
+          <div>
+            <div class="stat-val">100</div>
+            <div class="stat-lbl">Max participants</div>
+          </div>
+          <div>
+            <div class="stat-val">HD</div>
+            <div class="stat-lbl">Adaptive WebRTC</div>
+          </div>
+          <div>
+            <div class="stat-val">AI</div>
+            <div class="stat-lbl">Live transcripts</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="auth-right">
+        <div class="brand-title"><span class="accent">OMN1</span> Teams</div>
+        <div class="brand-sub" id="authSubtitle">Sign in to connect with your team</div>
+
+        <!-- Standard Email / Password View -->
+        <div id="authCredentialsView">
+          <div class="auth-input-wrap">
+            <input id="authEmail" class="auth-input" type="email" placeholder="you@omn1.co.za" />
+          </div>
+
+          <div class="auth-input-wrap">
+            <input id="authPassword" class="auth-input with-eye" type="password" placeholder="••••••••" />
+            <button type="button" class="eye-btn" id="togglePasswordBtn" title="Show/hide password">👁</button>
+          </div>
+
+          <div class="auth-row">
+            <label class="remember-label">
+              <input type="checkbox" id="rememberEmailChk" checked />
+              Remember email
+            </label>
+            <button type="button" class="link-green" id="forgotPasswordBtn">Forgot password?</button>
+          </div>
+
+          <button type="button" class="btn-green" id="authSubmitBtn">Sign In</button>
+          <button type="button" class="auth-toggle-btn" id="authToggleBtn">Don't have an account? Sign up</button>
         </div>
 
-        <button type="button" class="btn-primary" id="authSubmitBtn">Sign in</button>
-        <button type="button" class="btn-link" id="authToggleBtn">Need an account? Sign up</button>
+        <!-- Google Authenticator (TOTP) Setup View (New Sign-Ups) -->
+        <div id="mfaEnrollView" class="mfa-box hidden">
+          <p class="mfa-note">
+            Scan this QR code with <strong>Google Authenticator</strong> (or Authy / Microsoft Authenticator) to secure your account — no confirmation email needed.
+          </p>
+          <div class="mfa-qr-wrap" id="mfaQrContainer"></div>
+          <div class="mfa-note" style="font-size:11px;">Or enter this key manually:</div>
+          <div class="mfa-secret-chip" id="mfaSecretText">Loading...</div>
+          <input id="mfaEnrollCodeInput" class="auth-input mfa-code-input" type="text" inputmode="numeric" maxlength="6" placeholder="000000" />
+          <button type="button" class="btn-green" id="mfaEnrollVerifyBtn">Verify &amp; Enter OMN1 Teams</button>
+          <button type="button" class="auth-toggle-btn" id="mfaEnrollCancelBtn">Cancel &amp; Sign Out</button>
+        </div>
+
+        <!-- Google Authenticator (TOTP) Verify View (Returning Sign-Ins) -->
+        <div id="mfaChallengeView" class="mfa-box hidden">
+          <p class="mfa-note">
+            Enter the 6-digit verification code from your <strong>Google Authenticator</strong> app to finish signing in.
+          </p>
+          <input id="mfaChallengeCodeInput" class="auth-input mfa-code-input" type="text" inputmode="numeric" maxlength="6" placeholder="000000" />
+          <button type="button" class="btn-green" id="mfaChallengeVerifyBtn">Verify Code</button>
+          <button type="button" class="auth-toggle-btn" id="mfaChallengeCancelBtn">Back to Sign In</button>
+        </div>
+
+        <div class="auth-footer">
+          Powered by LiveKit WebRTC &amp; Supabase<br />
+          © 2026 OMN1 Teams
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- ================= LOBBY SCREEN ================= -->
+  <!-- ================= LOBBY DASHBOARD ================= -->
   <div id="lobbyScreen" class="hidden">
-    <div class="lobby-header">
-      <strong>Omn1-team</strong>
-      <button type="button" class="ctrl-btn logout-btn" id="lobbyLogoutBtn">Log out</button>
+    <div class="lobby-topbar">
+      <div class="lobby-brand"><span class="accent">OMN1</span> Teams</div>
+      <div class="lobby-user-bar">
+        <div class="topbar-avatar" id="topbarAvatar">?</div>
+        <span id="userGreeting">Signed in</span>
+        <button type="button" class="ctrl-btn logout-btn" id="lobbyLogoutBtn">Log out</button>
+      </div>
     </div>
 
-    <div class="card">
-      <h2>Join a meeting</h2>
-      <p class="subtitle" id="userGreeting">Signed in</p>
+    <div class="hero-banner">
+      <div>
+        <span class="hero-badge">Up to 100 participants</span>
+        <h1>Welcome to OMN1 Teams</h1>
+        <p>
+          Launch instant HD video rooms with custom virtual backgrounds, private messaging, call recording, and live AI transcription — all in your browser.
+        </p>
+      </div>
+      <div class="hero-clock">
+        <div class="clock-time" id="dashClockTime">--:--</div>
+        <div class="clock-date" id="dashClockDate">Loading...</div>
+      </div>
+    </div>
 
-      <div class="avatar-row">
-        <div class="avatar-preview" id="lobbyAvatarPreview">?</div>
-        <div style="flex:1;">
-          <label for="avatarUrlInput" style="display:block;font-size:12px;color:#cbd5e1;margin-bottom:4px;">Profile Picture URL (shown when camera is off)</label>
-          <input id="avatarUrlInput" type="url" placeholder="https://example.com/photo.jpg" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:#0f172a;color:#f8fafc;font-size:12px;" />
+    <!-- Quick Dashboard Stats -->
+    <div class="stats-strip">
+      <div class="stat-card">
+        <div class="stat-icon">📹</div>
+        <div>
+          <div class="stat-num" id="statRoomsJoined">0</div>
+          <div class="stat-label">Recent Rooms</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">📝</div>
+        <div>
+          <div class="stat-num" id="statTranscripts">0</div>
+          <div class="stat-label">Saved Transcripts</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">🖼️</div>
+        <div>
+          <div class="stat-num" id="statCustomBg">Default</div>
+          <div class="stat-label">Virtual Background</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">🟢</div>
+        <div>
+          <div class="stat-num" style="color:var(--green);">Ready</div>
+          <div class="stat-label">LiveKit WebRTC</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dashboard-grid">
+      <!-- 1. Create a New Room -->
+      <div class="dash-card">
+        <h3>Create a New Room</h3>
+        <p>Add an optional title or leave blank to launch an instant room with a generated code.</p>
+        <input id="newRoomTitleInput" class="auth-input" type="text" placeholder="Optional meeting title (e.g. Weekly Sync)" />
+        <button type="button" class="btn-green" id="createMeetingBtn">+ New Meeting</button>
+      </div>
+
+      <!-- 2. Join with a Room Code -->
+      <div class="dash-card">
+        <h3>Join with a Room Code</h3>
+        <p>Have an invite code? Enter it below to jump straight into the meeting.</p>
+        <div class="join-row">
+          <input id="roomInput" class="auth-input" type="text" placeholder="Enter room code" />
+          <button type="button" class="btn-outline-green" id="joinMeetingBtn">Join</button>
         </div>
       </div>
 
-      <div class="field">
-        <label for="nameInput">Display Name</label>
-        <input id="nameInput" type="text" placeholder="Your name" />
+      <!-- 3. Profile Picture (Easy Click or Drag & Drop) -->
+      <div class="dash-card">
+        <h3>Your Profile Picture</h3>
+        <p>Shown automatically on your tile whenever your camera is switched off.</p>
+        <label class="profile-upload-zone" id="avatarDropZone" for="avatarFileInput">
+          <div class="avatar-lg-preview" id="lobbyAvatarPreview">?</div>
+          <div class="upload-copy">
+            <strong>Click or drop photo here</strong>
+            <span>PNG, JPG or WebP (auto-compressed)</span>
+          </div>
+        </label>
+        <input id="avatarFileInput" type="file" accept="image/*" class="hidden" />
+        <button type="button" class="remove-avatar-btn hidden" id="removeAvatarBtn">Remove profile picture</button>
+      </div>
+    </div>
+
+    <div class="dashboard-bottom-grid">
+      <div class="recent-card">
+        <h3>
+          <span>Recent Team Rooms</span>
+          <button type="button" class="link-green" id="clearRecentRoomsBtn" style="font-size:11.5px;">Clear</button>
+        </h3>
+        <div class="recent-list" id="recentRoomsList">
+          <span class="recent-empty">No recent rooms yet. Create or join a room above.</span>
+        </div>
       </div>
 
-      <div class="field">
-        <label for="roomInput">Room Code</label>
-        <input id="roomInput" type="text" placeholder="e.g. standup-123" />
+      <div class="recent-card">
+        <h3>
+          <span>Saved AI Transcripts</span>
+          <span style="font-size:11px;color:var(--muted);font-weight:500;">Local history</span>
+        </h3>
+        <div id="savedTranscriptsList">
+          <span class="recent-empty">No saved transcripts yet. Use "Transcribe" inside a call.</span>
+        </div>
       </div>
-
-      <button type="button" class="btn-primary" id="joinMeetingBtn">Join Meeting</button>
     </div>
   </div>
 
@@ -622,11 +1222,17 @@
       <div id="participantsList" class="drawer-body"></div>
     </aside>
 
-    <!-- Chat Drawer -->
+    <!-- Chat Drawer (Public + Private Messaging) -->
     <aside id="chatPanel" class="side-drawer">
       <div class="drawer-header">
         <span>Meeting Chat</span>
         <button type="button" class="ctrl-btn" id="closeChatBtn" style="padding:4px 8px;">✕</button>
+      </div>
+      <div class="chat-target-bar">
+        <label for="chatTargetSelect">Send to:</label>
+        <select id="chatTargetSelect" class="chat-target-select">
+          <option value="all">Everyone in meeting</option>
+        </select>
       </div>
       <div id="chatMessages" class="drawer-body"></div>
       <div class="chat-input-row">
@@ -635,34 +1241,56 @@
       </div>
     </aside>
 
+    <!-- AI Transcript Drawer -->
+    <aside id="transcriptPanel" class="side-drawer">
+      <div class="drawer-header">
+        <span>AI Transcript</span>
+        <button type="button" class="ctrl-btn" id="closeTranscriptBtn" style="padding:4px 8px;">✕</button>
+      </div>
+      <div class="ai-summary-box hidden" id="aiSummaryBox">
+        <h4>AI Meeting Summary</h4>
+        <div id="aiSummaryContent"></div>
+      </div>
+      <div id="transcriptLines" class="drawer-body">
+        <span class="recent-empty" id="transcriptEmptyHint">Click "Transcribe" in the bottom bar to start live speech-to-text transcription.</span>
+      </div>
+      <div class="transcript-actions">
+        <button type="button" class="ctrl-btn" id="generateSummaryBtn">✨ AI Summary</button>
+        <button type="button" class="ctrl-btn" id="downloadTranscriptBtn">⬇ Download .txt</button>
+        <button type="button" class="ctrl-btn" id="saveTranscriptBtn">💾 Save</button>
+      </div>
+    </aside>
+
+    <!-- Hidden file input for custom virtual background upload -->
+    <input type="file" id="bgFileInput" accept="image/*" class="hidden" />
+
     <!-- Organized 3-zone meeting toolbar -->
     <div class="meeting-controls-bar" id="meetingControls">
-      <!-- LEFT: Room code, Timer & Copy Invite Link -->
       <div class="controls-left">
         <span class="room-chip">
           <span id="roomCodeBadge" data-room="">Room</span>
           <span class="timer-text" id="meetingTimer">00:00</span>
         </span>
-        <button type="button" class="ctrl-btn" id="copyInviteBtn" title="Copy meeting invite link">
-          🔗 Copy Link
-        </button>
+        <button type="button" class="ctrl-btn" id="copyInviteBtn" title="Copy meeting invite link">🔗 Copy Link</button>
       </div>
 
-      <!-- CENTER: Core call controls -->
       <div class="controls-center">
         <button type="button" class="ctrl-btn" id="toggleMicBtn" title="Shortcut: M">🎤 Mic</button>
         <button type="button" class="ctrl-btn" id="toggleCamBtn" title="Shortcut: V">📷 Cam</button>
         <button type="button" class="ctrl-btn" id="toggleScreenBtn" title="Share screen">🖥️ Share</button>
 
-        <!-- Background Effects (for avatar/tile backdrop) -->
+        <!-- Background Effects (Preset + Custom Upload + Blur) -->
         <div class="popover-wrap">
-          <button type="button" class="ctrl-btn" id="bgToggleBtn" title="Tile backgrounds">🖼️ Effects</button>
+          <button type="button" class="ctrl-btn" id="bgToggleBtn" title="Virtual backgrounds & blur">🖼️ BG</button>
           <div class="popover-menu bg-popover" id="bgPopover">
             <button type="button" class="bg-option selected" data-bg="none">None (Default)</button>
-            <button type="button" class="bg-option" data-bg="bg-gradient">Midnight Gradient</button>
+            <button type="button" class="bg-option" data-bg="blur">Soft Background Blur</button>
+            <button type="button" class="bg-option" data-bg="bg-gradient">Emerald Gradient</button>
             <button type="button" class="bg-option" data-bg="bg-office">Modern Office</button>
             <button type="button" class="bg-option" data-bg="bg-studio">Minimal Studio</button>
             <button type="button" class="bg-option" data-bg="bg-library">Warm Library</button>
+            <div class="bg-divider"></div>
+            <button type="button" class="bg-option" id="uploadBgBtn">⬆ Upload Your Own Background...</button>
           </div>
         </div>
 
@@ -679,10 +1307,11 @@
         </div>
 
         <button type="button" class="ctrl-btn" id="raiseHandBtn" title="Shortcut: H">✋ Hand</button>
+        <button type="button" class="ctrl-btn" id="toggleRecordBtn" title="Record meeting locally">⏺ Rec</button>
+        <button type="button" class="ctrl-btn" id="toggleTranscribeBtn" title="Live AI transcription">📝 Transcribe</button>
         <button type="button" class="ctrl-btn danger" id="leaveMeetingBtn">Leave</button>
       </div>
 
-      <!-- RIGHT: People, Chat, Host controls & Logout -->
       <div class="controls-right">
         <button type="button" class="ctrl-btn" id="togglePeopleBtn">👥 People</button>
         <button type="button" class="ctrl-btn" id="toggleChatBtn">
@@ -707,6 +1336,7 @@
 
     let room = null;
     let currentRoomName = '';
+    let currentUserName = 'Guest';
     let micEnabled = true;
     let camEnabled = true;
     let screenEnabled = false;
@@ -716,18 +1346,34 @@
     let unreadChat = 0;
     let timerInterval = null;
     let meetingStartTime = null;
-    let selectedBgClass = 'none';
+    let selectedBgMode = 'none';
+    let customBgDataUrl = localStorage.getItem('omn1_custom_bg') || '';
+    let bgAnimationId = null;
+
+    // Recording & AI Transcription state
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let isRecording = false;
+    let speechRecognition = null;
+    let isTranscribing = false;
+    let transcriptEntries = [];
+
     const participantAvatars = new Map();
     const raisedHands = new Set();
 
-    // --- Helpers ---
+    const BG_URLS = {
+      'bg-office': 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1200&q=80',
+      'bg-studio': 'https://images.unsplash.com/photo-1518640467707-6811f4a6ab73?auto=format&fit=crop&w=1200&q=80',
+      'bg-library': 'https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=1200&q=80',
+    };
+
     function showToast(msg) {
       const el = document.getElementById('appToast');
       if (!el) return;
       el.textContent = msg;
       el.classList.add('show');
       clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => el.classList.remove('show'), 2200);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 2500);
     }
 
     function showScreen(screenId) {
@@ -736,12 +1382,27 @@
       });
     }
 
+    function updateDashboardClock() {
+      const now = new Date();
+      const timeEl = document.getElementById('dashClockTime');
+      const dateEl = document.getElementById('dashClockDate');
+      if (timeEl) timeEl.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      if (dateEl) dateEl.textContent = now.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+    }
+    setInterval(updateDashboardClock, 1000);
+    updateDashboardClock();
+
     function resetMeetingState() {
       raisedHands.clear();
       participantAvatars.clear();
       unreadChat = 0;
       handRaised = false;
       screenEnabled = false;
+      transcriptEntries = [];
+      stopBgCanvasLoop();
+      stopRecording(true);
+      stopTranscription();
+
       const badge = document.getElementById('chatBadge');
       if (badge) { badge.textContent = '0'; badge.classList.remove('show'); }
       const chatMessages = document.getElementById('chatMessages');
@@ -750,44 +1411,178 @@
       if (handBtn) { handBtn.classList.remove('active'); handBtn.textContent = '✋ Hand'; }
       const screenBtn = document.getElementById('toggleScreenBtn');
       if (screenBtn) { screenBtn.classList.remove('active'); screenBtn.textContent = '🖥️ Share'; }
+      const tLines = document.getElementById('transcriptLines');
+      if (tLines) tLines.innerHTML = '<span class="recent-empty" id="transcriptEmptyHint">Click "Transcribe" in the bottom bar to start live speech-to-text transcription.</span>';
+      document.getElementById('aiSummaryBox')?.classList.add('hidden');
+      const targetSelect = document.getElementById('chatTargetSelect');
+      if (targetSelect) targetSelect.innerHTML = '<option value="all">Everyone in meeting</option>';
     }
 
     function getInitials(name) {
-      return (name || '?')
-        .trim()
-        .split(/\s+/)
-        .slice(0, 2)
-        .map((w) => w[0]?.toUpperCase() || '')
-        .join('') || '?';
+      return (name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('') || '?';
     }
 
-    function getMyAvatarUrl() {
-      const fromInput = document.getElementById('avatarUrlInput')?.value?.trim();
-      return fromInput || localStorage.getItem('tm_avatar_url') || '';
+    // ================= PROFILE PICTURE (Compressed & Easy Upload) =================
+    function getMyAvatarData() {
+      return localStorage.getItem('omn1_avatar_data') || '';
     }
 
-    function updateLobbyAvatarPreview() {
-      const box = document.getElementById('lobbyAvatarPreview');
-      if (!box) return;
-      const url = getMyAvatarUrl();
-      const name = document.getElementById('nameInput')?.value || '?';
-      box.innerHTML = '';
-      if (url) {
+    function renderAvatarInto(container, displayName, avatarUrl) {
+      if (!container) return;
+      container.innerHTML = '';
+      if (avatarUrl) {
         const img = document.createElement('img');
-        img.src = url;
-        img.alt = name;
-        img.onerror = () => { box.textContent = getInitials(name); };
-        box.appendChild(img);
+        img.src = avatarUrl;
+        img.alt = displayName;
+        img.onerror = () => { container.textContent = getInitials(displayName); };
+        container.appendChild(img);
       } else {
-        box.textContent = getInitials(name);
+        container.textContent = getInitials(displayName);
       }
     }
 
-    document.getElementById('avatarUrlInput')?.addEventListener('input', (e) => {
-      localStorage.setItem('tm_avatar_url', e.target.value.trim());
-      updateLobbyAvatarPreview();
+    function updateLobbyAvatarPreview() {
+      const url = getMyAvatarData();
+      renderAvatarInto(document.getElementById('lobbyAvatarPreview'), currentUserName, url);
+      renderAvatarInto(document.getElementById('topbarAvatar'), currentUserName, url);
+      document.getElementById('removeAvatarBtn')?.classList.toggle('hidden', !url);
+    }
+
+    function compressAndSaveAvatar(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        showToast('Please select a valid image file');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const size = 256;
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          const minDim = Math.min(img.width, img.height);
+          const sx = (img.width - minDim) / 2;
+          const sy = (img.height - minDim) / 2;
+          ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+          try {
+            localStorage.setItem('omn1_avatar_data', dataUrl);
+            updateLobbyAvatarPreview();
+            showToast('Profile picture saved!');
+            if (room?.localParticipant) {
+              const circle = document.getElementById(`tile-${room.localParticipant.identity}`)?.querySelector('.avatar-circle');
+              if (circle) renderAvatarInto(circle, currentUserName, dataUrl);
+              sendDataPayload({ type: 'profile', avatarUrl: dataUrl, name: currentUserName });
+            }
+          } catch {
+            showToast('Image too large to save locally');
+          }
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    document.getElementById('avatarFileInput')?.addEventListener('change', (e) => {
+      compressAndSaveAvatar(e.target.files?.[0]);
+      e.target.value = '';
     });
-    document.getElementById('nameInput')?.addEventListener('input', updateLobbyAvatarPreview);
+
+    const avatarDropZone = document.getElementById('avatarDropZone');
+    avatarDropZone?.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      avatarDropZone.classList.add('dragover');
+    });
+    avatarDropZone?.addEventListener('dragleave', () => avatarDropZone.classList.remove('dragover'));
+    avatarDropZone?.addEventListener('drop', (e) => {
+      e.preventDefault();
+      avatarDropZone.classList.remove('dragover');
+      compressAndSaveAvatar(e.dataTransfer.files?.[0]);
+    });
+
+    document.getElementById('removeAvatarBtn')?.addEventListener('click', () => {
+      localStorage.removeItem('omn1_avatar_data');
+      updateLobbyAvatarPreview();
+      showToast('Profile picture removed');
+    });
+
+    // ================= DASHBOARD ROOMS & TRANSCRIPTS =================
+    function saveRecentRoom(roomCode) {
+      try {
+        const key = 'omn1_recent_rooms';
+        const list = JSON.parse(localStorage.getItem(key) || '[]').filter((r) => r !== roomCode);
+        list.unshift(roomCode);
+        localStorage.setItem(key, JSON.stringify(list.slice(0, 6)));
+        renderRecentRooms();
+      } catch {}
+    }
+
+    function renderRecentRooms() {
+      const el = document.getElementById('recentRoomsList');
+      const statEl = document.getElementById('statRoomsJoined');
+      const list = JSON.parse(localStorage.getItem('omn1_recent_rooms') || '[]');
+      if (statEl) statEl.textContent = String(list.length);
+      if (!el) return;
+      el.innerHTML = '';
+      if (!list.length) {
+        el.innerHTML = '<span class="recent-empty">No recent rooms yet. Create or join a room above.</span>';
+        return;
+      }
+      list.forEach((code) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'recent-chip';
+        btn.textContent = `↗ ${code}`;
+        btn.addEventListener('click', () => joinRoom(code));
+        el.appendChild(btn);
+      });
+    }
+
+    document.getElementById('clearRecentRoomsBtn')?.addEventListener('click', () => {
+      localStorage.removeItem('omn1_recent_rooms');
+      renderRecentRooms();
+      showToast('Recent rooms cleared');
+    });
+
+    function renderSavedTranscripts() {
+      const el = document.getElementById('savedTranscriptsList');
+      const statEl = document.getElementById('statTranscripts');
+      const list = JSON.parse(localStorage.getItem('omn1_transcripts') || '[]');
+      if (statEl) statEl.textContent = String(list.length);
+      if (!el) return;
+      el.innerHTML = '';
+      if (!list.length) {
+        el.innerHTML = '<span class="recent-empty">No saved transcripts yet. Use "Transcribe" inside a call.</span>';
+        return;
+      }
+      list.slice(0, 4).forEach((t, idx) => {
+        const row = document.createElement('div');
+        row.className = 'saved-transcript-item';
+        const meta = document.createElement('div');
+        meta.className = 'saved-transcript-meta';
+        meta.innerHTML = `<strong>${escapeHtml(t.room)}</strong><span>${escapeHtml(t.date)} · ${t.lines.length} lines</span>`;
+        const dlBtn = document.createElement('button');
+        dlBtn.type = 'button';
+        dlBtn.className = 'p-dm-btn';
+        dlBtn.textContent = '⬇ .txt';
+        dlBtn.addEventListener('click', () => downloadTextFile(`${t.room}-transcript.txt`, formatTranscriptText(t)));
+        row.appendChild(meta);
+        row.appendChild(dlBtn);
+        el.appendChild(row);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function generateRoomSlug(title) {
+      const clean = (title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24);
+      const rand = Math.random().toString(36).slice(2, 6);
+      return clean ? `${clean}-${rand}` : `omn1-${rand}`;
+    }
 
     function spawnFloatingReaction(emoji) {
       const layer = document.getElementById('reactionLayer');
@@ -812,7 +1607,143 @@
       }, 1000);
     }
 
-    // --- Tile Creation & Avatar Fallback ---
+    // ================= BACKGROUND EFFECTS (Works on Camera + Custom Upload) =================
+    function stopBgCanvasLoop() {
+      if (bgAnimationId) {
+        cancelAnimationFrame(bgAnimationId);
+        bgAnimationId = null;
+      }
+    }
+
+    function applyBackgroundEffect(mode) {
+      selectedBgMode = mode;
+      const statBg = document.getElementById('statCustomBg');
+      if (statBg) {
+        statBg.textContent = mode === 'none' ? 'Default' : mode === 'bg-custom' ? 'Custom' : mode.replace('bg-', '');
+      }
+
+      const localTile = room?.localParticipant
+        ? document.getElementById(`tile-${room.localParticipant.identity}`)
+        : null;
+      if (!localTile) return;
+
+      stopBgCanvasLoop();
+      localTile.classList.remove('bg-gradient', 'bg-office', 'bg-studio', 'bg-library', 'bg-custom', 'has-bg-effect');
+
+      const avatarWrap = localTile.querySelector('.tile-avatar');
+      if (avatarWrap) avatarWrap.style.backgroundImage = '';
+
+      if (mode === 'none') return;
+
+      // Apply backdrop on camera-off avatar tile
+      if (mode === 'bg-custom' && customBgDataUrl) {
+        localTile.classList.add('bg-custom');
+        if (avatarWrap) {
+          avatarWrap.style.backgroundImage = `linear-gradient(rgba(8,13,11,0.45), rgba(8,13,11,0.62)), url(${customBgDataUrl})`;
+        }
+      } else if (['bg-gradient', 'bg-office', 'bg-studio', 'bg-library'].includes(mode)) {
+        localTile.classList.add(mode);
+      }
+
+      // Render live background canvas effect when camera is ON
+      const video = localTile.querySelector('video.camera-video');
+      let canvas = localTile.querySelector('canvas.bg-canvas');
+      if (!canvas) {
+        canvas = document.createElement('canvas');
+        canvas.className = 'bg-canvas';
+        localTile.insertBefore(canvas, localTile.firstChild);
+      }
+      if (!video) return;
+
+      localTile.classList.add('has-bg-effect');
+      const ctx = canvas.getContext('2d');
+      let bgImg = null;
+      if (mode === 'bg-custom' && customBgDataUrl) {
+        bgImg = new Image();
+        bgImg.src = customBgDataUrl;
+      } else if (BG_URLS[mode]) {
+        bgImg = new Image();
+        bgImg.crossOrigin = 'anonymous';
+        bgImg.src = BG_URLS[mode];
+      }
+
+      const drawFrame = () => {
+        if (selectedBgMode !== mode || !room || !camEnabled) {
+          bgAnimationId = null;
+          return;
+        }
+        const w = video.videoWidth || 640;
+        const h = video.videoHeight || 360;
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+
+        if (mode === 'blur') {
+          ctx.filter = 'blur(12px)';
+          ctx.drawImage(video, 0, 0, w, h);
+          ctx.filter = 'none';
+          // Sharp portrait center window
+          ctx.save();
+          ctx.beginPath();
+          ctx.ellipse(w / 2, h / 2, w * 0.28, h * 0.44, 0, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.drawImage(video, 0, 0, w, h);
+          ctx.restore();
+        } else {
+          if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
+            ctx.drawImage(bgImg, 0, 0, w, h);
+          } else {
+            const grad = ctx.createLinearGradient(0, 0, w, h);
+            grad.addColorStop(0, '#064e3b');
+            grad.addColorStop(1, '#0f172a');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, w, h);
+          }
+          // Framed portrait video overlay inside virtual studio background
+          ctx.save();
+          ctx.beginPath();
+          ctx.ellipse(w / 2, h * 0.54, w * 0.30, h * 0.44, 0, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.drawImage(video, 0, 0, w, h);
+          ctx.restore();
+          ctx.strokeStyle = 'rgba(16, 201, 143, 0.55)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.ellipse(w / 2, h * 0.54, w * 0.30, h * 0.44, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        bgAnimationId = requestAnimationFrame(drawFrame);
+      };
+      drawFrame();
+    }
+
+    document.getElementById('uploadBgBtn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.getElementById('bgFileInput')?.click();
+    });
+
+    document.getElementById('bgFileInput')?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          customBgDataUrl = reader.result;
+          try { localStorage.setItem('omn1_custom_bg', customBgDataUrl); } catch {}
+          document.querySelectorAll('.bg-option').forEach((b) => b.classList.remove('selected'));
+          document.getElementById('uploadBgBtn')?.classList.add('selected');
+          document.getElementById('bgPopover')?.classList.remove('open');
+          applyBackgroundEffect('bg-custom');
+          showToast('Custom background applied!');
+        }
+      };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+    });
+
+    // ================= VIDEO TILES & PARTICIPANTS =================
     function getOrCreateTile(identity, displayName, isLocal = false) {
       let tile = document.getElementById(`tile-${identity}`);
       if (tile) return tile;
@@ -827,8 +1758,13 @@
 
       const circle = document.createElement('div');
       circle.className = 'avatar-circle';
-      renderAvatarInto(circle, displayName, participantAvatars.get(identity) || (isLocal ? getMyAvatarUrl() : ''));
+      renderAvatarInto(circle, displayName, participantAvatars.get(identity) || (isLocal ? getMyAvatarData() : ''));
       avatarWrap.appendChild(circle);
+
+      const offLbl = document.createElement('div');
+      offLbl.className = 'cam-off-label';
+      offLbl.textContent = 'Camera Off';
+      avatarWrap.appendChild(offLbl);
 
       const label = document.createElement('div');
       label.className = 'tile-name';
@@ -841,115 +1777,434 @@
       tile.appendChild(avatarWrap);
       tile.appendChild(label);
       tile.appendChild(hand);
-
-      if (isLocal && selectedBgClass !== 'none') {
-        tile.classList.add(selectedBgClass);
-      }
-
       document.getElementById('videoGrid')?.appendChild(tile);
-      return tile;
-    }
 
-    function renderAvatarInto(container, displayName, avatarUrl) {
-      container.innerHTML = '';
-      if (avatarUrl) {
-        const img = document.createElement('img');
-        img.src = avatarUrl;
-        img.alt = displayName;
-        img.onerror = () => { container.textContent = getInitials(displayName); };
-        container.appendChild(img);
-      } else {
-        container.textContent = getInitials(displayName);
-      }
+      if (isLocal && selectedBgMode !== 'none') applyBackgroundEffect(selectedBgMode);
+      return tile;
     }
 
     function refreshParticipantsList() {
       const list = document.getElementById('participantsList');
       const countEl = document.getElementById('participantCount');
+      const select = document.getElementById('chatTargetSelect');
       if (!list || !room) return;
 
       const all = [room.localParticipant, ...Array.from(room.remoteParticipants.values())];
       if (countEl) countEl.textContent = String(all.length);
 
-      all.sort((a, b) => (raisedHands.has(b.identity) ? 1 : 0) - (raisedHands.has(a.identity) ? 1 : 0));
+      const prevTarget = select?.value || 'all';
+      if (select) {
+        select.innerHTML = '<option value="all">Everyone in meeting</option>';
+        room.remoteParticipants.forEach((p) => {
+          const opt = document.createElement('option');
+          opt.value = p.identity;
+          opt.textContent = `🔒 Private: ${p.name || p.identity}`;
+          select.appendChild(opt);
+        });
+        select.value = Array.from(select.options).some((o) => o.value === prevTarget) ? prevTarget : 'all';
+      }
 
+      all.sort((a, b) => (raisedHands.has(b.identity) ? 1 : 0) - (raisedHands.has(a.identity) ? 1 : 0));
       list.innerHTML = '';
       all.forEach((p) => {
         const row = document.createElement('div');
         row.className = 'participant-row';
         const isMe = p.identity === room.localParticipant.identity;
-        const name = p.name || p.identity || 'Guest';
         const nameSpan = document.createElement('span');
-        nameSpan.textContent = `${name}${isMe ? ' (You)' : ''}`;
-
-        const statusSpan = document.createElement('span');
-        statusSpan.textContent = raisedHands.has(p.identity) ? '✋' : '';
-
+        nameSpan.textContent = `${raisedHands.has(p.identity) ? '✋ ' : ''}${p.name || p.identity || 'Guest'}${isMe ? ' (You)' : ''}`;
         row.appendChild(nameSpan);
-        row.appendChild(statusSpan);
+
+        if (!isMe) {
+          const dmBtn = document.createElement('button');
+          dmBtn.type = 'button';
+          dmBtn.className = 'p-dm-btn';
+          dmBtn.textContent = 'Private DM';
+          dmBtn.addEventListener('click', () => {
+            document.getElementById('participantsPanel')?.classList.remove('open');
+            document.getElementById('chatPanel')?.classList.add('open');
+            const sel = document.getElementById('chatTargetSelect');
+            if (sel) sel.value = p.identity;
+            document.getElementById('chatInput')?.focus();
+          });
+          row.appendChild(dmBtn);
+        }
         list.appendChild(row);
       });
     }
 
-    // --- Safe Data Channel ---
-    async function sendDataPayload(payload) {
+    // ================= DATA CHANNEL & PRIVATE CHAT =================
+    async function sendDataPayload(payload, destinationIdentities = null) {
       if (!room?.localParticipant) return;
       const bytes = new TextEncoder().encode(JSON.stringify(payload));
-      await room.localParticipant.publishData(bytes, { reliable: true });
+      const opts = { reliable: true };
+      if (Array.isArray(destinationIdentities) && destinationIdentities.length > 0) {
+        opts.destinationIdentities = destinationIdentities;
+      }
+      await room.localParticipant.publishData(bytes, opts);
     }
 
-    function appendChatMessage(sender, text, isSelf = false) {
+    function appendChatMessage(sender, text, isSelf = false, isPrivate = false, targetLabel = '') {
       const list = document.getElementById('chatMessages');
       if (!list) return;
       const item = document.createElement('div');
-      item.className = isSelf ? 'chat-msg self' : 'chat-msg';
+      item.className = `chat-msg${isSelf ? ' self' : ''}${isPrivate ? ' private' : ''}`;
 
       const nameEl = document.createElement('strong');
+      if (isPrivate) {
+        const tag = document.createElement('span');
+        tag.className = 'pm-tag';
+        tag.textContent = isSelf ? `DM to ${targetLabel}` : 'Private';
+        item.appendChild(tag);
+      }
       nameEl.textContent = sender + ': ';
       const textEl = document.createElement('span');
       textEl.textContent = text;
-
       item.appendChild(nameEl);
       item.appendChild(textEl);
       list.appendChild(item);
       list.scrollTop = list.scrollHeight;
 
-      const chatPanel = document.getElementById('chatPanel');
-      if (!isSelf && !chatPanel?.classList.contains('open')) {
+      if (!isSelf && !document.getElementById('chatPanel')?.classList.contains('open')) {
         unreadChat++;
         const badge = document.getElementById('chatBadge');
-        if (badge) {
-          badge.textContent = String(unreadChat);
-          badge.classList.add('show');
-        }
+        if (badge) { badge.textContent = String(unreadChat); badge.classList.add('show'); }
       }
     }
 
-    // =========================================================
-    // 1. AUTH
-    // =========================================================
+    // ================= RECORDING (MediaRecorder) =================
+    async function toggleRecording() {
+      if (isRecording) {
+        stopRecording(false);
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        recordedChunks = [];
+        const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+          ? 'video/webm;codecs=vp9,opus'
+          : 'video/webm';
+        mediaRecorder = new MediaRecorder(stream, { mimeType });
+
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+        };
+        mediaRecorder.onstop = () => {
+          stream.getTracks().forEach((t) => t.stop());
+          if (recordedChunks.length > 0) {
+            const blob = new Blob(recordedChunks, { type: 'video/webm' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${currentRoomName || 'omn1-meeting'}-recording.webm`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            showToast('Recording downloaded!');
+          }
+          isRecording = false;
+          updateRecBtnUI();
+        };
+
+        mediaRecorder.start(1000);
+        isRecording = true;
+        updateRecBtnUI();
+        showToast('Recording started');
+      } catch {
+        showToast('Recording cancelled');
+      }
+    }
+
+    function stopRecording(silent = false) {
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        mediaRecorder.stop();
+      }
+      isRecording = false;
+      updateRecBtnUI();
+      if (!silent) showToast('Stopping recording...');
+    }
+
+    function updateRecBtnUI() {
+      const btn = document.getElementById('toggleRecordBtn');
+      if (!btn) return;
+      btn.classList.toggle('recording', isRecording);
+      btn.innerHTML = isRecording ? '<span class="rec-dot"></span> Stop Rec' : '⏺ Rec';
+    }
+
+    // ================= AI TRANSCRIPTION (Web Speech API + Summary) =================
+    function toggleTranscription() {
+      if (isTranscribing) {
+        stopTranscription();
+        return;
+      }
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        showToast('Live transcription works in Chrome, Edge, or Safari');
+        document.getElementById('transcriptPanel')?.classList.add('open');
+        return;
+      }
+
+      document.getElementById('chatPanel')?.classList.remove('open');
+      document.getElementById('participantsPanel')?.classList.remove('open');
+      document.getElementById('transcriptPanel')?.classList.add('open');
+
+      speechRecognition = new SpeechRec();
+      speechRecognition.continuous = true;
+      speechRecognition.interimResults = false;
+      speechRecognition.lang = 'en-US';
+
+      speechRecognition.onresult = (event) => {
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (event.results[i].isFinal) {
+            const text = event.results[i][0].transcript.trim();
+            if (text) {
+              const entry = {
+                speaker: currentUserName,
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                text,
+              };
+              addTranscriptEntry(entry, true);
+              sendDataPayload({ type: 'transcript', entry });
+            }
+          }
+        }
+      };
+      speechRecognition.onerror = (e) => {
+        if (e.error !== 'no-speech') console.warn('Speech recognition:', e.error);
+      };
+      speechRecognition.onend = () => {
+        if (isTranscribing) {
+          try { speechRecognition.start(); } catch {}
+        }
+      };
+
+      try {
+        speechRecognition.start();
+        isTranscribing = true;
+        updateTranscribeBtnUI();
+        showToast('AI live transcription started');
+      } catch (err) {
+        showToast('Could not start transcription');
+      }
+    }
+
+    function stopTranscription() {
+      isTranscribing = false;
+      if (speechRecognition) {
+        try { speechRecognition.stop(); } catch {}
+        speechRecognition = null;
+      }
+      updateTranscribeBtnUI();
+    }
+
+    function updateTranscribeBtnUI() {
+      const btn = document.getElementById('toggleTranscribeBtn');
+      if (!btn) return;
+      btn.classList.toggle('active', isTranscribing);
+      btn.textContent = isTranscribing ? '📝 Transcribing...' : '📝 Transcribe';
+    }
+
+    function addTranscriptEntry(entry) {
+      transcriptEntries.push(entry);
+      const hint = document.getElementById('transcriptEmptyHint');
+      if (hint) hint.remove();
+      const container = document.getElementById('transcriptLines');
+      if (!container) return;
+      const div = document.createElement('div');
+      div.className = 'transcript-line';
+      div.innerHTML = `<div class="t-meta">${escapeHtml(entry.speaker)} · ${escapeHtml(entry.time)}</div><div>${escapeHtml(entry.text)}</div>`;
+      container.appendChild(div);
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function generateAISummary() {
+      if (!transcriptEntries.length) {
+        showToast('No transcript lines yet to summarize');
+        return;
+      }
+      const box = document.getElementById('aiSummaryBox');
+      const content = document.getElementById('aiSummaryContent');
+      const speakers = [...new Set(transcriptEntries.map((e) => e.speaker))];
+      const actionKeywords = /\b(will|should|need to|follow up|action|deadline|send|share|review|tomorrow|next week)\b/i;
+      const actions = transcriptEntries.filter((e) => actionKeywords.test(e.text)).slice(0, 4);
+
+      const summaryHtml = `
+        <p style="margin-bottom:6px;"><strong>Participants:</strong> ${escapeHtml(speakers.join(', '))} (${transcriptEntries.length} utterances captured)</p>
+        <p style="margin-bottom:6px;"><strong>Key Points:</strong> ${escapeHtml(transcriptEntries.slice(0, 3).map((e) => e.text).join(' • '))}</p>
+        ${actions.length ? `<p><strong>Action Items:</strong><br/>${actions.map((a) => `• ${escapeHtml(a.speaker)}: ${escapeHtml(a.text)}`).join('<br/>')}</p>` : '<p><strong>Action Items:</strong> None explicitly detected.</p>'}
+      `;
+      if (content) content.innerHTML = summaryHtml;
+      box?.classList.remove('hidden');
+      showToast('AI summary generated!');
+    }
+
+    function formatTranscriptText(record) {
+      const header = `OMN1 Teams — Meeting Transcript\nRoom: ${record.room}\nDate: ${record.date}\n${'='.repeat(40)}\n\n`;
+      const body = record.lines.map((l) => `[${l.time}] ${l.speaker}: ${l.text}`).join('\n');
+      return header + body;
+    }
+
+    function downloadTextFile(filename, text) {
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    document.getElementById('generateSummaryBtn')?.addEventListener('click', generateAISummary);
+    document.getElementById('downloadTranscriptBtn')?.addEventListener('click', () => {
+      if (!transcriptEntries.length) return showToast('Transcript is empty');
+      const rec = { room: currentRoomName || 'omn1-meeting', date: new Date().toLocaleString(), lines: transcriptEntries };
+      downloadTextFile(`${rec.room}-transcript.txt`, formatTranscriptText(rec));
+    });
+    document.getElementById('saveTranscriptBtn')?.addEventListener('click', () => {
+      if (!transcriptEntries.length) return showToast('Transcript is empty');
+      const list = JSON.parse(localStorage.getItem('omn1_transcripts') || '[]');
+      list.unshift({ room: currentRoomName || 'omn1-meeting', date: new Date().toLocaleString(), lines: [...transcriptEntries] });
+      localStorage.setItem('omn1_transcripts', JSON.stringify(list.slice(0, 10)));
+      renderSavedTranscripts();
+      showToast('Transcript saved to dashboard!');
+    });
+
+    // ================= 1. AUTH =================
+    document.getElementById('togglePasswordBtn')?.addEventListener('click', () => {
+      const input = document.getElementById('authPassword');
+      input.type = input.type === 'password' ? 'text' : 'password';
+    });
+
     document.getElementById('authToggleBtn')?.addEventListener('click', () => {
       isSignUp = !isSignUp;
-      document.getElementById('authTitle').textContent = isSignUp ? 'Create account' : 'Sign in';
-      document.getElementById('authSubmitBtn').textContent = isSignUp ? 'Sign up' : 'Sign in';
+      document.getElementById('authSubtitle').textContent = isSignUp
+        ? 'Create your OMN1 Teams account'
+        : 'Sign in to connect with your team';
+      document.getElementById('authSubmitBtn').textContent = isSignUp ? 'Create Account' : 'Sign In';
       document.getElementById('authToggleBtn').textContent = isSignUp
         ? 'Already have an account? Sign in'
-        : 'Need an account? Sign up';
+        : "Don't have an account? Sign up";
+    });
+
+    document.getElementById('forgotPasswordBtn')?.addEventListener('click', async () => {
+      const email = document.getElementById('authEmail').value.trim();
+      if (!email) return showToast('Enter your email first');
+      const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+      if (error) return showToast(error.message);
+      showToast('Password reset link sent!');
+    });
+
+    let pendingMfaFactorId = null;
+
+    function showAuthSubView(viewId) {
+      ['authCredentialsView', 'mfaEnrollView', 'mfaChallengeView'].forEach((id) => {
+        document.getElementById(id)?.classList.toggle('hidden', id !== viewId);
+      });
+      const sub = document.getElementById('authSubtitle');
+      if (sub) {
+        if (viewId === 'mfaEnrollView') sub.textContent = 'Set up Google Authenticator';
+        else if (viewId === 'mfaChallengeView') sub.textContent = 'Two-Factor Verification';
+        else sub.textContent = isSignUp ? 'Create your OMN1 Teams account' : 'Sign in to connect with your team';
+      }
+    }
+
+    async function startMfaEnrollment() {
+      const { data, error } = await supabaseClient.auth.mfa.enroll({
+        factorType: 'totp',
+        friendlyName: 'Google Authenticator',
+      });
+      if (error) throw error;
+
+      pendingMfaFactorId = data.id;
+      const qrBox = document.getElementById('mfaQrContainer');
+      const secretEl = document.getElementById('mfaSecretText');
+      if (qrBox) {
+        // Supabase returns a data:image/svg+xml;utf-8,... URI in data.totp.qr_code
+        if (data.totp.qr_code.startsWith('data:')) {
+          qrBox.innerHTML = `<img src="${data.totp.qr_code}" alt="Google Authenticator QR Code" />`;
+        } else {
+          qrBox.innerHTML = data.totp.qr_code;
+        }
+      }
+      if (secretEl) secretEl.textContent = data.totp.secret;
+      document.getElementById('mfaEnrollCodeInput').value = '';
+      showScreen('authScreen');
+      showAuthSubView('mfaEnrollView');
+    }
+
+    async function verifyMfaCode(factorId, code) {
+      const cleanCode = (code || '').replace(/\D/g, '').trim();
+      if (cleanCode.length !== 6) {
+        showToast('Enter the 6-digit code from Google Authenticator');
+        return false;
+      }
+      const { data: challengeData, error: challengeErr } = await supabaseClient.auth.mfa.challenge({ factorId });
+      if (challengeErr) throw challengeErr;
+
+      const { error: verifyErr } = await supabaseClient.auth.mfa.verify({
+        factorId,
+        challengeId: challengeData.id,
+        code: cleanCode,
+      });
+      if (verifyErr) throw verifyErr;
+      return true;
+    }
+
+    document.getElementById('mfaEnrollVerifyBtn')?.addEventListener('click', async () => {
+      try {
+        const code = document.getElementById('mfaEnrollCodeInput')?.value;
+        const ok = await verifyMfaCode(pendingMfaFactorId, code);
+        if (ok) {
+          showToast('Google Authenticator linked!');
+          await checkSession();
+        }
+      } catch (err) {
+        showToast(err.message || 'Invalid code, try again');
+      }
+    });
+
+    document.getElementById('mfaChallengeVerifyBtn')?.addEventListener('click', async () => {
+      try {
+        const code = document.getElementById('mfaChallengeCodeInput')?.value;
+        const ok = await verifyMfaCode(pendingMfaFactorId, code);
+        if (ok) {
+          showToast('Verified!');
+          await checkSession();
+        }
+      } catch (err) {
+        showToast(err.message || 'Invalid code, try again');
+      }
+    });
+
+    async function cancelMfaAndReset() {
+      pendingMfaFactorId = null;
+      await supabaseClient.auth.signOut();
+      showAuthSubView('authCredentialsView');
+    }
+    document.getElementById('mfaEnrollCancelBtn')?.addEventListener('click', cancelMfaAndReset);
+    document.getElementById('mfaChallengeCancelBtn')?.addEventListener('click', cancelMfaAndReset);
+
+    document.getElementById('mfaEnrollCodeInput')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('mfaEnrollVerifyBtn')?.click();
+    });
+    document.getElementById('mfaChallengeCodeInput')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('mfaChallengeVerifyBtn')?.click();
     });
 
     document.getElementById('authSubmitBtn')?.addEventListener('click', async () => {
       const email = document.getElementById('authEmail').value.trim();
       const password = document.getElementById('authPassword').value;
       if (!email || !password) return showToast('Enter email and password');
+      if (document.getElementById('rememberEmailChk')?.checked) localStorage.setItem('omn1_saved_email', email);
+      else localStorage.removeItem('omn1_saved_email');
 
       try {
         const res = isSignUp
           ? await supabaseClient.auth.signUp({ email, password })
           : await supabaseClient.auth.signInWithPassword({ email, password });
-
         if (res.error) throw res.error;
+
         if (isSignUp && !res.data.session) {
-          return showToast('Check your email to confirm your account');
+          showToast('Disable "Confirm email" in Supabase Auth to use Google Authenticator directly.');
+          return;
         }
         await checkSession();
       } catch (err) {
@@ -959,51 +2214,57 @@
 
     async function checkSession() {
       const { data: { session } } = await supabaseClient.auth.getSession();
-      if (session?.user) {
-        document.getElementById('userGreeting').textContent = `Signed in as ${session.user.email}`;
-        const nameInput = document.getElementById('nameInput');
-        if (nameInput && !nameInput.value) {
-          nameInput.value = session.user.user_metadata?.full_name || session.user.email.split('@')[0];
-        }
-        const avatarInput = document.getElementById('avatarUrlInput');
-        const savedAvatar = localStorage.getItem('tm_avatar_url') || session.user.user_metadata?.avatar_url || '';
-        if (avatarInput && !avatarInput.value && savedAvatar) {
-          avatarInput.value = savedAvatar;
-        }
-        updateLobbyAvatarPreview();
-        showScreen('lobbyScreen');
-      } else {
+      if (!session?.user) {
+        showAuthSubView('authCredentialsView');
         showScreen('authScreen');
+        return;
       }
+
+      // Check Google Authenticator (TOTP) assurance level before allowing dashboard access
+      const { data: aalData } = await supabaseClient.auth.mfa.getAuthenticatorAssuranceLevel();
+      const { data: factorsData } = await supabaseClient.auth.mfa.listFactors();
+      const verifiedTotp = (factorsData?.totp || []).find((f) => f.status === 'verified');
+
+      if (!verifiedTotp) {
+        // First time signing in -> prompt to scan QR code with Google Authenticator
+        try {
+          await startMfaEnrollment();
+          return;
+        } catch (err) {
+          console.warn('MFA enroll warning:', err);
+          showToast(err.message || 'Could not start Authenticator setup');
+          return;
+        }
+      }
+
+      if (aalData?.currentLevel !== 'aal2') {
+        // Returning user -> require 6-digit code from Google Authenticator
+        pendingMfaFactorId = verifiedTotp.id;
+        document.getElementById('mfaChallengeCodeInput').value = '';
+        showScreen('authScreen');
+        showAuthSubView('mfaChallengeView');
+        return;
+      }
+
+      currentUserName = session.user.user_metadata?.full_name || session.user.email.split('@')[0];
+      document.getElementById('userGreeting').textContent = session.user.email;
+      updateLobbyAvatarPreview();
+      renderRecentRooms();
+      renderSavedTranscripts();
+      showScreen('lobbyScreen');
     }
 
-    // =========================================================
-    // 2. JOIN ROOM
-    // =========================================================
-    async function joinRoom(roomInput, displayNameInput) {
+    // ================= 2. JOIN / CREATE ROOM =================
+    async function joinRoom(roomInput) {
       const { data: { session } } = await supabaseClient.auth.getSession();
       if (!session?.access_token) return showToast('Please sign in first');
 
-      const roomName = (
-        roomInput ||
-        document.getElementById('roomInput')?.value ||
-        new URLSearchParams(window.location.search).get('room') ||
-        ''
-      ).toString().trim();
-
-      const participantName = (
-        displayNameInput ||
-        document.getElementById('nameInput')?.value ||
-        session.user?.user_metadata?.full_name ||
-        session.user?.email ||
-        'Guest'
-      ).toString().trim();
-
+      const roomName = (roomInput || document.getElementById('roomInput')?.value || '').toString().trim();
       if (!roomName) return showToast('Please enter a room code');
 
       try {
         showToast('Joining meeting...');
-        const params = new URLSearchParams({ room: roomName, name: participantName });
+        const params = new URLSearchParams({ room: roomName, name: currentUserName });
         const res = await fetch(`/api/livekit-token?${params.toString()}`, {
           method: 'GET',
           headers: { Authorization: `Bearer ${session.access_token}` },
@@ -1026,45 +2287,38 @@
         document.getElementById('remoteAudioContainer').innerHTML = '';
         resetMeetingState();
 
-        // Local video attachment
         room.on(RoomEvent.LocalTrackPublished, (pub) => {
-          if (pub.track?.kind === Track.Kind.Video) {
-            if (pub.source === Track.Source.ScreenShare) {
-              const sTile = getOrCreateTile(`screen-${room.localParticipant.identity}`, `${participantName}'s Screen`, true);
-              sTile.classList.remove('cam-off');
-              sTile.classList.add('screen-share');
-              const el = pub.track.attach();
-              el.className = 'screen-video';
-              sTile.appendChild(el);
-            } else {
-              const tile = getOrCreateTile(room.localParticipant.identity, participantName, true);
-              tile.querySelector('video.camera-video')?.remove();
-              const el = pub.track.attach();
-              el.className = 'camera-video';
-              tile.insertBefore(el, tile.firstChild);
-              tile.classList.toggle('cam-off', !camEnabled);
-            }
+          if (pub.track?.kind !== Track.Kind.Video) return;
+          if (pub.source === Track.Source.ScreenShare) {
+            const sTile = getOrCreateTile(`screen-${room.localParticipant.identity}`, `${currentUserName}'s Screen`, true);
+            sTile.classList.remove('cam-off');
+            sTile.classList.add('screen-share');
+            const el = pub.track.attach();
+            el.className = 'screen-video';
+            sTile.appendChild(el);
+          } else {
+            const tile = getOrCreateTile(room.localParticipant.identity, currentUserName, true);
+            tile.querySelector('video.camera-video')?.remove();
+            const el = pub.track.attach();
+            el.className = 'camera-video';
+            tile.insertBefore(el, tile.firstChild);
+            tile.classList.toggle('cam-off', !camEnabled);
+            if (selectedBgMode !== 'none') applyBackgroundEffect(selectedBgMode);
           }
         });
 
-        // Reset screen-share state even if stopped from browser's built-in bar
         room.on(RoomEvent.LocalTrackUnpublished, (pub) => {
           if (pub.source === Track.Source.ScreenShare) {
             document.getElementById(`tile-screen-${room.localParticipant.identity}`)?.remove();
             screenEnabled = false;
             const btn = document.getElementById('toggleScreenBtn');
-            if (btn) {
-              btn.classList.remove('active');
-              btn.textContent = '🖥️ Share';
-            }
+            if (btn) { btn.classList.remove('active'); btn.textContent = '🖥️ Share'; }
           }
         });
 
-        // Remote track subscribed
         room.on(RoomEvent.TrackSubscribed, (track, pub, participant) => {
           if (track.kind === Track.Kind.Audio) {
-            const audioEl = track.attach();
-            document.getElementById('remoteAudioContainer')?.appendChild(audioEl);
+            document.getElementById('remoteAudioContainer')?.appendChild(track.attach());
             return;
           }
           if (pub.source === Track.Source.ScreenShare) {
@@ -1091,7 +2345,7 @@
           }
         });
 
-        // Toggle profile picture when remote camera turns off/on
+        // Show profile picture immediately whenever any participant switches off their camera
         room.on(RoomEvent.TrackMuted, (pub, participant) => {
           if (pub.kind === Track.Kind.Video && pub.source === Track.Source.Camera) {
             document.getElementById(`tile-${participant.identity}`)?.classList.add('cam-off');
@@ -1103,7 +2357,6 @@
           }
         });
 
-        // Active speaker glow
         room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
           const ids = new Set(speakers.map((s) => s.identity));
           document.querySelectorAll('.video-tile').forEach((t) => {
@@ -1111,11 +2364,10 @@
           });
         });
 
-        // Participant join / leave
         room.on(RoomEvent.ParticipantConnected, (p) => {
           getOrCreateTile(p.identity, p.name || 'Guest', false);
           refreshParticipantsList();
-          sendDataPayload({ type: 'profile', avatarUrl: getMyAvatarUrl(), name: participantName });
+          sendDataPayload({ type: 'profile', avatarUrl: getMyAvatarData(), name: currentUserName });
           showToast(`${p.name || 'Someone'} joined`);
         });
         room.on(RoomEvent.ParticipantDisconnected, (p) => {
@@ -1125,70 +2377,68 @@
           refreshParticipantsList();
         });
 
-        // Data channel (Reactions, Hand, Chat, Profile Pictures + Late-Joiner Sync)
         room.on(RoomEvent.DataReceived, (payloadBytes, participant) => {
           try {
             const msg = JSON.parse(new TextDecoder().decode(payloadBytes));
             const sender = participant?.name || participant?.identity || 'Someone';
-
             if (msg.type === 'reaction' && msg.emoji) {
               spawnFloatingReaction(msg.emoji);
-            } else if (msg.type === 'hand') {
-              const tile = document.getElementById(`tile-${participant.identity}`);
-              tile?.classList.toggle('hand-raised', Boolean(msg.raised));
-              if (msg.raised) raisedHands.add(participant.identity);
-              else raisedHands.delete(participant.identity);
+            } else if (msg.type === 'hand' && participant?.identity) {
+              document.getElementById(`tile-${participant.identity}`)?.classList.toggle('hand-raised', Boolean(msg.raised));
+              if (msg.raised) raisedHands.add(participant.identity); else raisedHands.delete(participant.identity);
               refreshParticipantsList();
               showToast(msg.raised ? `${sender} raised their hand ✋` : `${sender} lowered their hand`);
             } else if (msg.type === 'chat' && msg.text) {
-              appendChatMessage(sender, msg.text, false);
-            } else if (msg.type === 'profile' && msg.avatarUrl) {
+              appendChatMessage(sender, msg.text, false, Boolean(msg.private));
+            } else if (msg.type === 'profile' && msg.avatarUrl && participant?.identity) {
               participantAvatars.set(participant.identity, msg.avatarUrl);
-              const tile = document.getElementById(`tile-${participant.identity}`);
-              const circle = tile?.querySelector('.avatar-circle');
+              const circle = document.getElementById(`tile-${participant.identity}`)?.querySelector('.avatar-circle');
               if (circle) renderAvatarInto(circle, sender, msg.avatarUrl);
             } else if (msg.type === 'profile_request') {
-              sendDataPayload({ type: 'profile', avatarUrl: getMyAvatarUrl(), name: participantName });
+              sendDataPayload({ type: 'profile', avatarUrl: getMyAvatarData(), name: currentUserName });
+            } else if (msg.type === 'transcript' && msg.entry) {
+              addTranscriptEntry(msg.entry);
             }
-          } catch (err) {
-            console.warn('Data parse warning:', err);
-          }
+          } catch {}
         });
 
         room.on(RoomEvent.Disconnected, () => {
           clearInterval(timerInterval);
+          stopBgCanvasLoop();
           showToast('Disconnected from meeting');
         });
 
         await room.connect(livekitUrl, data.token);
-
-        getOrCreateTile(room.localParticipant.identity, participantName, true);
+        getOrCreateTile(room.localParticipant.identity, currentUserName, true);
         room.remoteParticipants.forEach((p) => getOrCreateTile(p.identity, p.name || 'Guest', false));
 
         await room.localParticipant.setMicrophoneEnabled(micEnabled);
         await room.localParticipant.setCameraEnabled(camEnabled);
 
-        // Broadcast own avatar AND request avatars from anyone already in the room
-        await sendDataPayload({ type: 'profile', avatarUrl: getMyAvatarUrl(), name: participantName });
+        await sendDataPayload({ type: 'profile', avatarUrl: getMyAvatarData(), name: currentUserName });
         await sendDataPayload({ type: 'profile_request' });
 
+        saveRecentRoom(roomName);
         window.history.replaceState({}, '', `${window.location.origin}/?room=${encodeURIComponent(roomName)}`);
         refreshParticipantsList();
         startMeetingTimer();
         showScreen('meetingScreen');
-        showToast(`Joined room: ${roomName}`);
+        showToast(`Joined: ${roomName}`);
       } catch (err) {
         console.error('joinRoom error:', err);
         showToast(`Connection failed: ${err.message}`);
       }
     }
 
-    window.joinRoom = joinRoom;
+    document.getElementById('createMeetingBtn')?.addEventListener('click', () => {
+      joinRoom(generateRoomSlug(document.getElementById('newRoomTitleInput')?.value?.trim()));
+    });
     document.getElementById('joinMeetingBtn')?.addEventListener('click', () => joinRoom());
+    document.getElementById('roomInput')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') joinRoom();
+    });
 
-    // =========================================================
-    // 3. CONTROLS (Mic, Cam, Screen Share, Backgrounds, Leave)
-    // =========================================================
+    // ================= 3. MEETING CONTROLS =================
     document.getElementById('toggleMicBtn')?.addEventListener('click', async (e) => {
       if (!room?.localParticipant) return;
       micEnabled = !micEnabled;
@@ -1202,6 +2452,8 @@
       camEnabled = !camEnabled;
       await room.localParticipant.setCameraEnabled(camEnabled);
       document.getElementById(`tile-${room.localParticipant.identity}`)?.classList.toggle('cam-off', !camEnabled);
+      if (camEnabled && selectedBgMode !== 'none') applyBackgroundEffect(selectedBgMode);
+      if (!camEnabled) stopBgCanvasLoop();
       e.currentTarget.classList.toggle('active', !camEnabled);
       e.currentTarget.textContent = camEnabled ? '📷 Cam' : '🚫 Cam Off';
     });
@@ -1213,72 +2465,25 @@
         await room.localParticipant.setScreenShareEnabled(screenEnabled);
         e.currentTarget.classList.toggle('active', screenEnabled);
         e.currentTarget.textContent = screenEnabled ? '🛑 Stop Share' : '🖥️ Share';
-      } catch (err) {
+      } catch {
         screenEnabled = false;
         showToast('Screen share cancelled');
       }
     });
 
-    // Background Effects Picker
+    document.getElementById('toggleRecordBtn')?.addEventListener('click', toggleRecording);
+    document.getElementById('toggleTranscribeBtn')?.addEventListener('click', toggleTranscription);
+
     const bgToggleBtn = document.getElementById('bgToggleBtn');
     const bgPopover = document.getElementById('bgPopover');
+    const reactToggleBtn = document.getElementById('reactToggleBtn');
+    const reactionPopover = document.getElementById('reactionPopover');
+
     bgToggleBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
       bgPopover?.classList.toggle('open');
       reactionPopover?.classList.remove('open');
     });
-
-    document.querySelectorAll('.bg-option').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const bgClass = btn.dataset.bg;
-        selectedBgClass = bgClass;
-        document.querySelectorAll('.bg-option').forEach((b) => b.classList.remove('selected'));
-        btn.classList.add('selected');
-        bgPopover?.classList.remove('open');
-
-        const localTile = room?.localParticipant
-          ? document.getElementById(`tile-${room.localParticipant.identity}`)
-          : null;
-        if (localTile) {
-          localTile.classList.remove('bg-gradient', 'bg-office', 'bg-studio', 'bg-library');
-          if (bgClass !== 'none') localTile.classList.add(bgClass);
-        }
-        showToast(`Background: ${btn.textContent}`);
-      });
-    });
-
-    document.getElementById('leaveMeetingBtn')?.addEventListener('click', async () => {
-      clearInterval(timerInterval);
-      if (room) { await room.disconnect(); room = null; window.room = null; }
-      resetMeetingState();
-      showToast('Left meeting');
-      showScreen('lobbyScreen');
-    });
-
-    // Logout
-    async function handleLogout() {
-      clearInterval(timerInterval);
-      try { if (room) { await room.disconnect(); room = null; window.room = null; } } catch {}
-      try { await supabaseClient.auth.signOut(); } catch {}
-      resetMeetingState();
-      sessionStorage.clear();
-      window.location.href = window.location.origin + '/';
-    }
-    document.getElementById('logoutBtn')?.addEventListener('click', handleLogout);
-    document.getElementById('lobbyLogoutBtn')?.addEventListener('click', handleLogout);
-
-    // Copy Invite Link
-    document.getElementById('copyInviteBtn')?.addEventListener('click', async () => {
-      const roomName = currentRoomName || document.getElementById('roomCodeBadge')?.dataset.room || '';
-      if (!roomName) return showToast('No active room to share');
-      const inviteUrl = `${window.location.origin}/?room=${encodeURIComponent(roomName)}`;
-      try { await navigator.clipboard.writeText(inviteUrl); showToast('Meeting link copied!'); }
-      catch { prompt('Copy this meeting link:', inviteUrl); }
-    });
-
-    // Reactions
-    const reactToggleBtn = document.getElementById('reactToggleBtn');
-    const reactionPopover = document.getElementById('reactionPopover');
     reactToggleBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
       reactionPopover?.classList.toggle('open');
@@ -1288,6 +2493,18 @@
       reactionPopover?.classList.remove('open');
       bgPopover?.classList.remove('open');
     });
+
+    document.querySelectorAll('.bg-option[data-bg]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.bg;
+        document.querySelectorAll('.bg-option').forEach((b) => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        bgPopover?.classList.remove('open');
+        applyBackgroundEffect(mode);
+        showToast(`Background: ${btn.textContent}`);
+      });
+    });
+
     document.querySelectorAll('.reaction-emoji').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const emoji = btn.dataset.emoji;
@@ -1297,7 +2514,6 @@
       });
     });
 
-    // Raise Hand
     document.getElementById('raiseHandBtn')?.addEventListener('click', async (e) => {
       handRaised = !handRaised;
       e.currentTarget.classList.toggle('active', handRaised);
@@ -1311,9 +2527,37 @@
       await sendDataPayload({ type: 'hand', raised: handRaised, ts: Date.now() });
     });
 
-    // Drawers (People & Chat)
+    document.getElementById('leaveMeetingBtn')?.addEventListener('click', async () => {
+      clearInterval(timerInterval);
+      if (room) { await room.disconnect(); room = null; window.room = null; }
+      resetMeetingState();
+      renderSavedTranscripts();
+      showScreen('lobbyScreen');
+      showToast('Left meeting');
+    });
+
+    async function handleLogout() {
+      clearInterval(timerInterval);
+      try { if (room) { await room.disconnect(); room = null; window.room = null; } } catch {}
+      try { await supabaseClient.auth.signOut(); } catch {}
+      resetMeetingState();
+      sessionStorage.clear();
+      window.location.href = window.location.origin + '/';
+    }
+    document.getElementById('logoutBtn')?.addEventListener('click', handleLogout);
+    document.getElementById('lobbyLogoutBtn')?.addEventListener('click', handleLogout);
+
+    document.getElementById('copyInviteBtn')?.addEventListener('click', async () => {
+      if (!currentRoomName) return showToast('No active room to share');
+      const inviteUrl = `${window.location.origin}/?room=${encodeURIComponent(currentRoomName)}`;
+      try { await navigator.clipboard.writeText(inviteUrl); showToast('Meeting link copied!'); }
+      catch { prompt('Copy this meeting link:', inviteUrl); }
+    });
+
+    // Drawers
     document.getElementById('togglePeopleBtn')?.addEventListener('click', () => {
       document.getElementById('chatPanel')?.classList.remove('open');
+      document.getElementById('transcriptPanel')?.classList.remove('open');
       document.getElementById('participantsPanel')?.classList.toggle('open');
       refreshParticipantsList();
     });
@@ -1323,6 +2567,7 @@
 
     document.getElementById('toggleChatBtn')?.addEventListener('click', () => {
       document.getElementById('participantsPanel')?.classList.remove('open');
+      document.getElementById('transcriptPanel')?.classList.remove('open');
       const panel = document.getElementById('chatPanel');
       panel?.classList.toggle('open');
       if (panel?.classList.contains('open')) {
@@ -1333,29 +2578,39 @@
     document.getElementById('closeChatBtn')?.addEventListener('click', () => {
       document.getElementById('chatPanel')?.classList.remove('open');
     });
+    document.getElementById('closeTranscriptBtn')?.addEventListener('click', () => {
+      document.getElementById('transcriptPanel')?.classList.remove('open');
+    });
 
+    // Send public or private message
     document.getElementById('sendChatBtn')?.addEventListener('click', async () => {
       const input = document.getElementById('chatInput');
       const text = input?.value?.trim();
       if (!text) return;
-      await sendDataPayload({ type: 'chat', text, ts: Date.now() });
-      appendChatMessage('You', text, true);
+      const targetSelect = document.getElementById('chatTargetSelect');
+      const targetId = targetSelect?.value || 'all';
+      const isPrivate = targetId !== 'all';
+
+      if (isPrivate) {
+        const targetName = targetSelect.options[targetSelect.selectedIndex]?.textContent?.replace(/^🔒 Private:\s*/, '') || 'Participant';
+        await sendDataPayload({ type: 'chat', text, private: true, ts: Date.now() }, [targetId]);
+        appendChatMessage('You', text, true, true, targetName);
+      } else {
+        await sendDataPayload({ type: 'chat', text, private: false, ts: Date.now() });
+        appendChatMessage('You', text, true, false);
+      }
       input.value = '';
     });
     document.getElementById('chatInput')?.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') document.getElementById('sendChatBtn')?.click();
     });
 
-    // Host Actions
     async function callHostAction(action, extra = {}) {
       const { data: { session } } = await supabaseClient.auth.getSession();
       if (!session?.access_token) return showToast('Not signed in');
       const res = await fetch('/api/host-action', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${session.access_token}`,
-        },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify({ action, room: currentRoomName, ...extra }),
       });
       const data = await res.json();
@@ -1378,10 +2633,8 @@
       }
     });
 
-    // Keyboard shortcuts (M = mute, V = cam, H = hand)
     window.addEventListener('keydown', (e) => {
-      if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
-      if (!room) return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) || !room) return;
       const k = e.key.toLowerCase();
       if (k === 'm') document.getElementById('toggleMicBtn')?.click();
       if (k === 'v') document.getElementById('toggleCamBtn')?.click();
@@ -1390,9 +2643,10 @@
 
     // Init
     window.addEventListener('DOMContentLoaded', () => {
+      const savedEmail = localStorage.getItem('omn1_saved_email');
+      if (savedEmail) document.getElementById('authEmail').value = savedEmail;
       const sharedRoom = new URLSearchParams(window.location.search).get('room');
-      const roomInput = document.getElementById('roomInput');
-      if (sharedRoom && roomInput) roomInput.value = sharedRoom;
+      if (sharedRoom) document.getElementById('roomInput').value = sharedRoom;
       checkSession();
     });
   </script>
