@@ -634,8 +634,9 @@
     /* ================= MEETING SCREEN ================= */
     #meetingScreen {
       position: relative;
-      height: 100vh;
+      height: 100dvh;
       width: 100vw;
+      overflow: hidden;
       background: #050807;
       padding-bottom: 76px;
       display: flex;
@@ -644,10 +645,12 @@
 
     #videoGrid {
       flex: 1;
+      min-height: 0;
+      max-height: 100%;
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-      gap: 14px;
-      padding: 16px;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 12px;
+      padding: 12px;
       align-content: center;
       overflow-y: auto;
     }
@@ -786,6 +789,28 @@
       font-weight: 500;
       z-index: 3;
     }
+
+    .tile-mic-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-left: 6px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(16, 201, 143, 0.2);
+      color: var(--green);
+    }
+    .tile-mic-badge.muted {
+      background: rgba(239, 68, 68, 0.28);
+      color: #fca5a5;
+    }
+    .p-mic-status {
+      font-size: 12px;
+      margin-right: 6px;
+    }
+
     .tile-hand {
       position: absolute;
       top: 10px;
@@ -1214,6 +1239,14 @@
     }
 
   </style>
+  <script type="module">
+    try {
+      const tp = await import('https://cdn.jsdelivr.net/npm/@livekit/track-processors/+esm');
+      window.LiveKitTrackProcessors = tp;
+    } catch (e) {
+      console.warn('Track processors CDN unavailable:', e);
+    }
+  </script>
 </head>
 <body>
 
@@ -1675,6 +1708,16 @@
     updateDashboardClock();
 
 
+
+    function updateParticipantMicUI(identity, isMuted) {
+      const badge = document.getElementById(`mic-badge-${identity}`);
+      if (badge) {
+        badge.textContent = isMuted ? '🔇' : '🎤';
+        badge.classList.toggle('muted', Boolean(isMuted));
+        badge.title = isMuted ? 'Microphone muted' : 'Microphone on';
+      }
+    }
+
     function updateScreenShareLayout() {
       const grid = document.getElementById('videoGrid');
       if (!grid) return;
@@ -1693,6 +1736,8 @@
       screenEnabled = false;
       transcriptEntries = [];
       stopBgCanvasLoop();
+      lkProcessorAttached = false;
+      lkBgProcessor = null;
       stopRecording(true);
       stopTranscription();
 
@@ -1902,42 +1947,10 @@
     }
 
     // ================= BACKGROUND EFFECTS (Works on Camera + Custom Upload) =================
-    function stopBgCanvasLoop() {
-      if (bgAnimationId) {
-        cancelAnimationFrame(bgAnimationId);
-        bgAnimationId = null;
-      }
-      segBusy = false;
-    }
+    let lkBgProcessor = null;
+    let lkProcessorAttached = false;
 
-    let selfieSegmentation = null;
-    let latestSegmentationMask = null;
-    let segBusy = false;
-
-    function initSelfieSegmentation() {
-      if (selfieSegmentation || typeof window.SelfieSegmentation === 'undefined') return selfieSegmentation;
-      selfieSegmentation = new window.SelfieSegmentation({
-        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`,
-      });
-      selfieSegmentation.setOptions({ modelSelection: 1, selfieMode: false });
-      selfieSegmentation.onResults((results) => {
-        latestSegmentationMask = results.segmentationMask;
-      });
-      return selfieSegmentation;
-    }
-
-    function drawImageCover(ctx, img, w, h) {
-      const iw = img.naturalWidth || img.videoWidth || w;
-      const ih = img.naturalHeight || img.videoHeight || h;
-      const scale = Math.max(w / iw, h / ih);
-      const nw = iw * scale;
-      const nh = ih * scale;
-      const ox = (w - nw) / 2;
-      const oy = (h - nh) / 2;
-      ctx.drawImage(img, ox, oy, nw, nh);
-    }
-
-    function applyBackgroundEffect(mode) {
+    async function applyBackgroundEffect(mode) {
       selectedBgMode = mode;
       const statBg = document.getElementById('statCustomBg');
       if (statBg) {
@@ -1947,116 +1960,86 @@
       const localTile = room?.localParticipant
         ? document.getElementById(`tile-${room.localParticipant.identity}`)
         : null;
-      if (!localTile) return;
+      if (localTile) {
+        localTile.classList.remove('bg-gradient', 'bg-office', 'bg-studio', 'bg-library', 'bg-custom', 'has-bg-effect');
+        const avatarWrap = localTile.querySelector('.tile-avatar');
+        if (avatarWrap) avatarWrap.style.backgroundImage = '';
 
-      stopBgCanvasLoop();
-      latestSegmentationMask = null;
-      localTile.classList.remove('bg-gradient', 'bg-office', 'bg-studio', 'bg-library', 'bg-custom', 'has-bg-effect');
-
-      const avatarWrap = localTile.querySelector('.tile-avatar');
-      if (avatarWrap) avatarWrap.style.backgroundImage = '';
-
-      if (mode === 'none') return;
-
-      // Apply backdrop on camera-off avatar tile
-      if (mode === 'bg-custom' && customBgDataUrl) {
-        localTile.classList.add('bg-custom');
-        if (avatarWrap) {
-          avatarWrap.style.backgroundImage = `linear-gradient(rgba(8,13,11,0.45), rgba(8,13,11,0.62)), url(${customBgDataUrl})`;
+        // Apply backdrop when camera is off
+        if (mode === 'bg-custom' && customBgDataUrl) {
+          localTile.classList.add('bg-custom');
+          if (avatarWrap) {
+            avatarWrap.style.backgroundImage = `linear-gradient(rgba(8,13,11,0.45), rgba(8,13,11,0.62)), url(${customBgDataUrl})`;
+          }
+        } else if (['bg-gradient', 'bg-office', 'bg-studio', 'bg-library'].includes(mode)) {
+          localTile.classList.add(mode);
         }
-      } else if (['bg-gradient', 'bg-office', 'bg-studio', 'bg-library'].includes(mode)) {
-        localTile.classList.add(mode);
       }
 
-      const video = localTile.querySelector('video.camera-video');
-      let canvas = localTile.querySelector('canvas.bg-canvas');
-      if (!canvas) {
-        canvas = document.createElement('canvas');
-        canvas.className = 'bg-canvas';
-        localTile.insertBefore(canvas, localTile.firstChild);
-      }
-      if (!video) return;
+      const tp = window.LiveKitTrackProcessors;
+      const { Track } = window.LivekitClient || {};
+      const camPub = room?.localParticipant?.getTrackPublication(Track?.Source?.Camera);
+      const camTrack = camPub?.track;
 
-      localTile.classList.add('has-bg-effect');
-      const ctx = canvas.getContext('2d', { willReadFrequently: false });
-
-      // Offscreen canvas for clean feathered person cutout (NO circle, hides 100% of real background)
-      const personCanvas = document.createElement('canvas');
-      const pCtx = personCanvas.getContext('2d');
-
-      let bgImg = null;
-      if (mode === 'bg-custom' && customBgDataUrl) {
-        bgImg = new Image();
-        bgImg.src = customBgDataUrl;
-      } else if (BG_URLS[mode]) {
-        bgImg = new Image();
-        bgImg.crossOrigin = 'anonymous';
-        bgImg.src = BG_URLS[mode];
+      if (!tp || !camTrack) {
+        if (mode !== 'none' && !tp) {
+          showToast('Background processor still loading — try again in a moment');
+        }
+        return;
       }
 
-      const seg = initSelfieSegmentation();
-
-      const drawFrame = async () => {
-        if (selectedBgMode !== mode || !room || !camEnabled) {
-          bgAnimationId = null;
+      try {
+        if (tp.supportsBackgroundProcessors && !tp.supportsBackgroundProcessors()) {
+          showToast('Virtual backgrounds are not supported on this browser');
           return;
         }
-        const w = video.videoWidth || 640;
-        const h = video.videoHeight || 360;
-        if (canvas.width !== w || canvas.height !== h) {
-          canvas.width = w;
-          canvas.height = h;
-          personCanvas.width = w;
-          personCanvas.height = h;
-        }
 
-        // Send frame to MediaPipe Selfie Segmentation
-        if (seg && video.readyState >= 2 && !segBusy) {
-          segBusy = true;
-          try {
-            await seg.send({ image: video });
-          } catch (e) {
-            console.warn('Segmentation frame warning:', e);
-          } finally {
-            segBusy = false;
+        const bgImageUrl = mode === 'bg-custom'
+          ? customBgDataUrl
+          : (BG_URLS[mode] || '');
+
+        if (mode === 'none') {
+          if (lkBgProcessor && lkProcessorAttached) {
+            await lkBgProcessor.switchTo({ mode: 'disabled' });
           }
+          return;
         }
 
-        // 1. Draw the full replacement background (properly aspect-filled with cover)
-        ctx.clearRect(0, 0, w, h);
+        if (!lkBgProcessor) {
+          lkBgProcessor = tp.BackgroundProcessor({ mode: 'disabled' });
+        }
+        if (!lkProcessorAttached) {
+          await camTrack.setProcessor(lkBgProcessor);
+          lkProcessorAttached = true;
+        }
+
         if (mode === 'blur') {
-          ctx.filter = 'blur(16px)';
-          ctx.drawImage(video, 0, 0, w, h);
-          ctx.filter = 'none';
-        } else if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
-          drawImageCover(ctx, bgImg, w, h);
-        } else {
-          const grad = ctx.createLinearGradient(0, 0, w, h);
+          await lkBgProcessor.switchTo({ mode: 'background-blur', blurRadius: 12 });
+        } else if (bgImageUrl) {
+          await lkBgProcessor.switchTo({ mode: 'virtual-background', imagePath: bgImageUrl });
+        } else if (mode === 'bg-gradient') {
+          // Generate emerald gradient canvas image for LiveKit processor
+          const gCanvas = document.createElement('canvas');
+          gCanvas.width = 1280;
+          gCanvas.height = 720;
+          const gCtx = gCanvas.getContext('2d');
+          const grad = gCtx.createLinearGradient(0, 0, 1280, 720);
           grad.addColorStop(0, '#064e3b');
           grad.addColorStop(0.5, '#0b1914');
           grad.addColorStop(1, '#0f172a');
-          ctx.fillStyle = grad;
-          ctx.fillRect(0, 0, w, h);
+          gCtx.fillStyle = grad;
+          gCtx.fillRect(0, 0, 1280, 720);
+          await lkBgProcessor.switchTo({ mode: 'virtual-background', imagePath: gCanvas.toDataURL('image/jpeg', 0.85) });
         }
+      } catch (err) {
+        console.warn('LiveKit BackgroundProcessor error:', err);
+        showToast('Background effect could not be applied');
+      }
+    }
 
-        // 2. Composite ONLY the person silhouette over the new background (no circle!)
-        if (latestSegmentationMask) {
-          pCtx.clearRect(0, 0, w, h);
-          pCtx.globalCompositeOperation = 'source-over';
-          pCtx.filter = 'blur(1.5px)'; // smooth natural edge feathering
-          pCtx.drawImage(latestSegmentationMask, 0, 0, w, h);
-          pCtx.filter = 'none';
-          pCtx.globalCompositeOperation = 'source-in';
-          pCtx.drawImage(video, 0, 0, w, h);
-          pCtx.globalCompositeOperation = 'source-over';
-          ctx.drawImage(personCanvas, 0, 0, w, h);
-        } else {
-          ctx.drawImage(video, 0, 0, w, h);
-        }
-
-        bgAnimationId = requestAnimationFrame(drawFrame);
-      };
-      drawFrame();
+    function stopBgCanvasLoop() {
+      // No canvas loop needed with @livekit/track-processors
+      bgAnimationId = null;
     }
 
     document.getElementById('uploadBgBtn')?.addEventListener('click', (e) => {
@@ -2108,7 +2091,14 @@
 
       const label = document.createElement('div');
       label.className = 'tile-name';
-      label.textContent = isLocal ? `${displayName} (You)` : displayName;
+      const nameTxt = document.createElement('span');
+      nameTxt.textContent = isLocal ? `${displayName} (You)` : displayName;
+      const micBadge = document.createElement('span');
+      micBadge.className = 'tile-mic-badge';
+      micBadge.id = `mic-badge-${identity}`;
+      micBadge.textContent = '🎤';
+      label.appendChild(nameTxt);
+      label.appendChild(micBadge);
 
       const hand = document.createElement('div');
       hand.className = 'tile-hand';
@@ -2150,8 +2140,12 @@
         const row = document.createElement('div');
         row.className = 'participant-row';
         const isMe = p.identity === room.localParticipant.identity;
+        const { Track } = window.LivekitClient || {};
+        const micPub = p.getTrackPublication?.(Track?.Source?.Microphone);
+        const isMuted = isMe ? !micEnabled : (!micPub || micPub.isMuted);
+        updateParticipantMicUI(p.identity, isMuted);
         const nameSpan = document.createElement('span');
-        nameSpan.textContent = `${raisedHands.has(p.identity) ? '✋ ' : ''}${p.name || p.identity || 'Guest'}${isMe ? ' (You)' : ''}`;
+        nameSpan.textContent = `${isMuted ? '🔇 ' : '🎤 '}${raisedHands.has(p.identity) ? '✋ ' : ''}${p.name || p.identity || 'Guest'}${isMe ? ' (You)' : ''}`;
         row.appendChild(nameSpan);
 
         if (!isMe) {
@@ -2211,25 +2205,62 @@
       }
     }
 
-    // ================= RECORDING (MediaRecorder) =================
+    // ================= RECORDING (Mixed System Audio + Own Microphone) =================
+    let recAudioCtx = null;
+    let recMicStream = null;
+    let recDisplayStream = null;
+
     async function toggleRecording() {
       if (isRecording) {
         stopRecording(false);
         return;
       }
       try {
-        const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        recDisplayStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        try {
+          recMicStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        } catch {
+          recMicStream = null;
+          showToast('Mic not captured — recording tab/system audio only');
+        }
+
+        const mixedTracks = [...recDisplayStream.getVideoTracks()];
+        recAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const dest = recAudioCtx.createMediaStreamDestination();
+        let hasAudio = false;
+
+        if (recDisplayStream.getAudioTracks().length > 0) {
+          const sysSrc = recAudioCtx.createMediaStreamSource(new MediaStream(recDisplayStream.getAudioTracks()));
+          sysSrc.connect(dest);
+          hasAudio = true;
+        }
+        if (recMicStream && recMicStream.getAudioTracks().length > 0) {
+          const micSrc = recAudioCtx.createMediaStreamSource(recMicStream);
+          micSrc.connect(dest);
+          hasAudio = true;
+        }
+        if (hasAudio) {
+          mixedTracks.push(...dest.stream.getAudioTracks());
+        }
+
+        const combinedStream = new MediaStream(mixedTracks);
         recordedChunks = [];
         const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
           ? 'video/webm;codecs=vp9,opus'
           : 'video/webm';
-        mediaRecorder = new MediaRecorder(stream, { mimeType });
+        mediaRecorder = new MediaRecorder(combinedStream, { mimeType });
 
         mediaRecorder.ondataavailable = (e) => {
           if (e.data && e.data.size > 0) recordedChunks.push(e.data);
         };
         mediaRecorder.onstop = () => {
-          stream.getTracks().forEach((t) => t.stop());
+          recDisplayStream?.getTracks().forEach((t) => t.stop());
+          recMicStream?.getTracks().forEach((t) => t.stop());
+          recAudioCtx?.close().catch(() => {});
+          recDisplayStream = null;
+          recMicStream = null;
+          recAudioCtx = null;
+
           if (recordedChunks.length > 0) {
             const blob = new Blob(recordedChunks, { type: 'video/webm' });
             const url = URL.createObjectURL(blob);
@@ -2244,11 +2275,19 @@
           updateRecBtnUI();
         };
 
+        // Also stop cleanly if user clicks browser's "Stop sharing" button
+        recDisplayStream.getVideoTracks()[0]?.addEventListener('ended', () => {
+          if (isRecording) stopRecording(false);
+        });
+
         mediaRecorder.start(1000);
         isRecording = true;
         updateRecBtnUI();
-        showToast('Recording started');
+        showToast(hasAudio ? 'Recording started (mic + meeting audio)' : 'Recording started (video only)');
       } catch {
+        recDisplayStream?.getTracks().forEach((t) => t.stop());
+        recMicStream?.getTracks().forEach((t) => t.stop());
+        recAudioCtx?.close().catch(() => {});
         showToast('Recording cancelled');
       }
     }
@@ -2831,10 +2870,18 @@
           if (pub.kind === Track.Kind.Video && pub.source === Track.Source.Camera) {
             document.getElementById(`tile-${participant.identity}`)?.classList.add('cam-off');
           }
+          if (pub.kind === Track.Kind.Audio) {
+            updateParticipantMicUI(participant.identity, true);
+            refreshParticipantsList();
+          }
         });
         room.on(RoomEvent.TrackUnmuted, (pub, participant) => {
           if (pub.kind === Track.Kind.Video && pub.source === Track.Source.Camera) {
             document.getElementById(`tile-${participant.identity}`)?.classList.remove('cam-off');
+          }
+          if (pub.kind === Track.Kind.Audio) {
+            updateParticipantMicUI(participant.identity, false);
+            refreshParticipantsList();
           }
         });
 
@@ -3010,10 +3057,18 @@
           if (pub.kind === Track.Kind.Video && pub.source === Track.Source.Camera) {
             document.getElementById(`tile-${participant.identity}`)?.classList.add('cam-off');
           }
+          if (pub.kind === Track.Kind.Audio) {
+            updateParticipantMicUI(participant.identity, true);
+            refreshParticipantsList();
+          }
         });
         room.on(RoomEvent.TrackUnmuted, (pub, participant) => {
           if (pub.kind === Track.Kind.Video && pub.source === Track.Source.Camera) {
             document.getElementById(`tile-${participant.identity}`)?.classList.remove('cam-off');
+          }
+          if (pub.kind === Track.Kind.Audio) {
+            updateParticipantMicUI(participant.identity, false);
+            refreshParticipantsList();
           }
         });
         room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
@@ -3094,6 +3149,8 @@
       await room.localParticipant.setMicrophoneEnabled(micEnabled);
       e.currentTarget.classList.toggle('active', !micEnabled);
       e.currentTarget.textContent = micEnabled ? '🎤 Mic' : '🔇 Muted';
+      updateParticipantMicUI(room.localParticipant.identity, !micEnabled);
+      refreshParticipantsList();
     });
 
     document.getElementById('toggleCamBtn')?.addEventListener('click', async (e) => {
