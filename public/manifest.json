@@ -1,0 +1,10 @@
+{
+  "name": "OMN1 Teams",
+  "short_name": "OMN1 Teams",
+  "description": "Browser-first WebRTC video meetings powered by LiveKit and Supabase.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#080d0b",
+  "theme_color": "#080d0b",
+  "orientation": "portrait-primary"
+}

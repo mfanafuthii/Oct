@@ -2,7 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#080d0b" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="OMN1 Teams" />
+  <link rel="manifest" href="/manifest.json" />
   <title>OMN1 Teams</title>
 
   <!-- Supabase JS & LiveKit Client SDK -->
@@ -662,7 +668,39 @@
       border-color: var(--green);
       box-shadow: 0 0 0 3px rgba(16, 201, 143, 0.28);
     }
-    .video-tile.screen-share { grid-column: 1 / -1; max-height: 62vh; background: #000; }
+    /* Presenter / Screen-Share Spotlight Layout */
+    #videoGrid.has-screen-share {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 190px));
+      grid-auto-rows: max-content;
+      justify-content: center;
+      align-content: start;
+      gap: 10px;
+      padding: 12px;
+    }
+    #videoGrid.has-screen-share .video-tile.screen-share {
+      grid-column: 1 / -1;
+      order: -1;
+      width: 100%;
+      aspect-ratio: auto;
+      height: calc(100vh - 210px);
+      min-height: 360px;
+      max-height: 76vh;
+      background: #000;
+      border-color: var(--green);
+      box-shadow: 0 0 0 2px rgba(16, 201, 143, 0.25);
+    }
+    #videoGrid.has-screen-share .video-tile.screen-share video.screen-video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+    }
+    #videoGrid.has-screen-share .video-tile:not(.screen-share) {
+      aspect-ratio: 16 / 9;
+      border-radius: 12px;
+    }
+    .video-tile.screen-share { grid-column: 1 / -1; background: #000; }
     .video-tile video {
       width: 100%;
       height: 100%;
@@ -1041,6 +1079,140 @@
       .ctrl-btn { padding: 7px 10px; font-size: 11.5px; }
       .side-drawer { position: fixed; right: 0; top: 0; bottom: 76px; z-index: 50; width: 100%; max-width: 360px; }
     }
+
+    /* ================= MOBILE PHONE OPTIMIZATIONS (iOS & Android) ================= */
+    @media (max-width: 768px) {
+      body {
+        min-height: 100dvh;
+        -webkit-tap-highlight-color: transparent;
+      }
+      /* Prevent iOS Safari from auto-zooming when tapping inputs */
+      input, select, textarea, .auth-input {
+        font-size: 16px !important;
+      }
+      #authScreen {
+        min-height: 100dvh;
+        padding: 12px;
+        align-items: flex-start;
+        padding-top: max(16px, env(safe-area-inset-top));
+        padding-bottom: max(16px, env(safe-area-inset-bottom));
+      }
+      .auth-shell {
+        border-radius: 16px;
+        border: 1px solid var(--border);
+      }
+      .auth-right {
+        padding: 28px 20px;
+      }
+      .brand-title { font-size: 24px; }
+      .brand-sub { margin-bottom: 20px; }
+      .btn-green, .guest-btn {
+        min-height: 48px;
+        font-size: 15px;
+      }
+      #lobbyScreen {
+        padding: 14px 14px max(32px, env(safe-area-inset-bottom));
+      }
+      .lobby-topbar {
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      .lobby-user-bar {
+        width: 100%;
+        justify-content: space-between;
+      }
+      #userGreeting {
+        max-width: 160px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .hero-banner {
+        padding: 22px 20px;
+      }
+      .hero-banner h1 { font-size: 24px; }
+      .hero-clock { width: 100%; display: flex; align-items: baseline; justify-content: space-between; }
+      .clock-time { font-size: 22px; }
+      .stats-strip {
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      .stat-card { padding: 12px; gap: 10px; }
+      .stat-icon { width: 34px; height: 34px; font-size: 15px; }
+      .stat-num { font-size: 16px; }
+      .join-row {
+        flex-direction: column;
+      }
+      .join-row .btn-outline-green {
+        width: 100%;
+        min-height: 44px;
+      }
+      /* Meeting screen fits dynamic mobile viewport height */
+      #meetingScreen {
+        height: 100dvh;
+        padding-bottom: calc(92px + env(safe-area-inset-bottom));
+      }
+      #videoGrid {
+        grid-template-columns: 1fr;
+        gap: 10px;
+        padding: 10px;
+        align-content: start;
+      }
+      #videoGrid.has-screen-share {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      #videoGrid.has-screen-share .video-tile.screen-share {
+        height: 48dvh;
+        min-height: 240px;
+      }
+      .video-tile {
+        aspect-ratio: 4 / 3;
+        border-radius: 12px;
+      }
+      .avatar-circle {
+        width: 72px;
+        height: 72px;
+        font-size: 26px;
+      }
+      .meeting-controls-bar {
+        padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+        display: flex;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        justify-content: flex-start;
+        gap: 8px;
+        height: auto;
+      }
+      .controls-left, .controls-center, .controls-right {
+        flex-wrap: nowrap;
+        gap: 6px;
+      }
+      .ctrl-btn {
+        min-height: 42px;
+        padding: 8px 12px;
+        font-size: 12.5px;
+      }
+      .popover-menu {
+        position: fixed;
+        bottom: calc(78px + env(safe-area-inset-bottom));
+        left: 50%;
+        transform: translateX(-50%);
+        max-width: 92vw;
+        overflow-x: auto;
+      }
+      .side-drawer {
+        width: 100%;
+        max-width: 100%;
+        height: calc(100dvh - 68px - env(safe-area-inset-bottom));
+        top: 0;
+        left: 0;
+        right: 0;
+        border-left: none;
+      }
+    }
+
   </style>
 </head>
 <body>
@@ -1115,11 +1287,11 @@
         <!-- Standard Email / Password View -->
         <div id="authCredentialsView">
           <div class="auth-input-wrap">
-            <input id="authEmail" class="auth-input" type="email" placeholder="you@omn1.co.za" />
+            <input id="authEmail" class="auth-input" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="you@omn1.co.za" />
           </div>
 
           <div class="auth-input-wrap">
-            <input id="authPassword" class="auth-input with-eye" type="password" placeholder="••••••••" />
+            <input id="authPassword" class="auth-input with-eye" type="password" autocomplete="current-password" placeholder="••••••••" />
             <button type="button" class="eye-btn" id="togglePasswordBtn" title="Show/hide password">👁</button>
           </div>
 
@@ -1502,6 +1674,17 @@
     setInterval(updateDashboardClock, 1000);
     updateDashboardClock();
 
+
+    function updateScreenShareLayout() {
+      const grid = document.getElementById('videoGrid');
+      if (!grid) return;
+      const screenTile = grid.querySelector('.video-tile.screen-share');
+      grid.classList.toggle('has-screen-share', Boolean(screenTile));
+      if (screenTile && grid.firstChild !== screenTile) {
+        grid.insertBefore(screenTile, grid.firstChild);
+      }
+    }
+
     function resetMeetingState() {
       raisedHands.clear();
       participantAvatars.clear();
@@ -1521,6 +1704,7 @@
       if (handBtn) { handBtn.classList.remove('active'); handBtn.textContent = '✋ Hand'; }
       const screenBtn = document.getElementById('toggleScreenBtn');
       if (screenBtn) { screenBtn.classList.remove('active'); screenBtn.textContent = '🖥️ Share'; }
+      updateScreenShareLayout();
       const tLines = document.getElementById('transcriptLines');
       if (tLines) tLines.innerHTML = '<span class="recent-empty" id="transcriptEmptyHint">Click "Transcribe" in the bottom bar to start live speech-to-text transcription.</span>';
       document.getElementById('aiSummaryBox')?.classList.add('hidden');
@@ -1742,6 +1926,17 @@
       return selfieSegmentation;
     }
 
+    function drawImageCover(ctx, img, w, h) {
+      const iw = img.naturalWidth || img.videoWidth || w;
+      const ih = img.naturalHeight || img.videoHeight || h;
+      const scale = Math.max(w / iw, h / ih);
+      const nw = iw * scale;
+      const nh = ih * scale;
+      const ox = (w - nw) / 2;
+      const oy = (h - nh) / 2;
+      ctx.drawImage(img, ox, oy, nw, nh);
+    }
+
     function applyBackgroundEffect(mode) {
       selectedBgMode = mode;
       const statBg = document.getElementById('statCustomBg');
@@ -1755,6 +1950,7 @@
       if (!localTile) return;
 
       stopBgCanvasLoop();
+      latestSegmentationMask = null;
       localTile.classList.remove('bg-gradient', 'bg-office', 'bg-studio', 'bg-library', 'bg-custom', 'has-bg-effect');
 
       const avatarWrap = localTile.querySelector('.tile-avatar');
@@ -1782,9 +1978,9 @@
       if (!video) return;
 
       localTile.classList.add('has-bg-effect');
-      const ctx = canvas.getContext('2d');
+      const ctx = canvas.getContext('2d', { willReadFrequently: false });
 
-      // Offscreen canvas to composite person cutout cleanly without any circle
+      // Offscreen canvas for clean feathered person cutout (NO circle, hides 100% of real background)
       const personCanvas = document.createElement('canvas');
       const pCtx = personCanvas.getContext('2d');
 
@@ -1814,40 +2010,47 @@
           personCanvas.height = h;
         }
 
-        // Send video frame to MediaPipe Selfie Segmentation for true person cutout
+        // Send frame to MediaPipe Selfie Segmentation
         if (seg && video.readyState >= 2 && !segBusy) {
           segBusy = true;
           try {
             await seg.send({ image: video });
-          } catch {}
-          segBusy = false;
+          } catch (e) {
+            console.warn('Segmentation frame warning:', e);
+          } finally {
+            segBusy = false;
+          }
         }
 
-        // 1. Draw the full replacement background (blur, gradient, preset image, or custom upload)
+        // 1. Draw the full replacement background (properly aspect-filled with cover)
+        ctx.clearRect(0, 0, w, h);
         if (mode === 'blur') {
-          ctx.filter = 'blur(14px)';
+          ctx.filter = 'blur(16px)';
           ctx.drawImage(video, 0, 0, w, h);
           ctx.filter = 'none';
         } else if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
-          ctx.drawImage(bgImg, 0, 0, w, h);
+          drawImageCover(ctx, bgImg, w, h);
         } else {
           const grad = ctx.createLinearGradient(0, 0, w, h);
           grad.addColorStop(0, '#064e3b');
+          grad.addColorStop(0.5, '#0b1914');
           grad.addColorStop(1, '#0f172a');
           ctx.fillStyle = grad;
           ctx.fillRect(0, 0, w, h);
         }
 
-        // 2. Composite ONLY the detected person (hiding their entire real background, no circle!)
+        // 2. Composite ONLY the person silhouette over the new background (no circle!)
         if (latestSegmentationMask) {
           pCtx.clearRect(0, 0, w, h);
+          pCtx.globalCompositeOperation = 'source-over';
+          pCtx.filter = 'blur(1.5px)'; // smooth natural edge feathering
           pCtx.drawImage(latestSegmentationMask, 0, 0, w, h);
+          pCtx.filter = 'none';
           pCtx.globalCompositeOperation = 'source-in';
           pCtx.drawImage(video, 0, 0, w, h);
           pCtx.globalCompositeOperation = 'source-over';
           ctx.drawImage(personCanvas, 0, 0, w, h);
         } else {
-          // While segmentation model finishes loading (~0.5s), show normal video without circle
           ctx.drawImage(video, 0, 0, w, h);
         }
 
@@ -2066,16 +2269,59 @@
       btn.innerHTML = isRecording ? '<span class="rec-dot"></span> Stop Rec' : '⏺ Rec';
     }
 
-    // ================= AI TRANSCRIPTION (Web Speech API + Summary) =================
-    function toggleTranscription() {
+    // ================= AI TRANSCRIPTION & SUMMARY (Powered by /api/ai-transcribe) =================
+    let audioRecorder = null;
+    let audioChunkInterval = null;
+    let audioStreamRef = null;
+
+    async function sendAudioChunkToAI(blob) {
+      if (!blob || blob.size < 2000) return; // skip empty silence
+      try {
+        const reader = new FileReader();
+        reader.onloadend = async () => {
+          const base64Audio = String(reader.result || '').split(',')[1];
+          if (!base64Audio) return;
+
+          const headers = { 'Content-Type': 'application/json' };
+          const { data: { session } } = await supabaseClient.auth.getSession();
+          if (session?.access_token) {
+            headers['Authorization'] = `Bearer ${session.access_token}`;
+          }
+
+          const res = await fetch('/api/ai-transcribe', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              action: 'transcribe',
+              audio: base64Audio,
+              mimeType: blob.type || 'audio/webm',
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            console.warn('AI transcribe error:', data.error);
+            return;
+          }
+          const text = (data.text || '').trim();
+          if (text && text !== '[SILENCE]') {
+            const entry = {
+              speaker: currentUserName,
+              time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              text,
+            };
+            addTranscriptEntry(entry);
+            sendDataPayload({ type: 'transcript', entry });
+          }
+        };
+        reader.readAsDataURL(blob);
+      } catch (err) {
+        console.warn('Audio chunk upload error:', err);
+      }
+    }
+
+    async function toggleTranscription() {
       if (isTranscribing) {
         stopTranscription();
-        return;
-      }
-      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRec) {
-        showToast('Live transcription works in Chrome, Edge, or Safari');
-        document.getElementById('transcriptPanel')?.classList.add('open');
         return;
       }
 
@@ -2083,51 +2329,62 @@
       document.getElementById('participantsPanel')?.classList.remove('open');
       document.getElementById('transcriptPanel')?.classList.add('open');
 
-      speechRecognition = new SpeechRec();
-      speechRecognition.continuous = true;
-      speechRecognition.interimResults = false;
-      speechRecognition.lang = 'en-US';
-
-      speechRecognition.onresult = (event) => {
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          if (event.results[i].isFinal) {
-            const text = event.results[i][0].transcript.trim();
-            if (text) {
-              const entry = {
-                speaker: currentUserName,
-                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                text,
-              };
-              addTranscriptEntry(entry, true);
-              sendDataPayload({ type: 'transcript', entry });
-            }
-          }
-        }
-      };
-      speechRecognition.onerror = (e) => {
-        if (e.error !== 'no-speech') console.warn('Speech recognition:', e.error);
-      };
-      speechRecognition.onend = () => {
-        if (isTranscribing) {
-          try { speechRecognition.start(); } catch {}
-        }
-      };
-
       try {
-        speechRecognition.start();
+        audioStreamRef = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+          ? 'audio/webm;codecs=opus'
+          : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : 'audio/webm');
+
         isTranscribing = true;
         updateTranscribeBtnUI();
-        showToast('AI live transcription started');
+        showToast('AI live transcription started (every 6s)');
+
+        const recordSlice = () => {
+          if (!isTranscribing || !audioStreamRef) return;
+          const chunks = [];
+          try {
+            audioRecorder = new MediaRecorder(audioStreamRef, { mimeType });
+          } catch {
+            audioRecorder = new MediaRecorder(audioStreamRef);
+          }
+          audioRecorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) chunks.push(e.data);
+          };
+          const localRecorder = audioRecorder;
+          localRecorder.onstop = () => {
+            const blob = new Blob(chunks, { type: localRecorder.mimeType || 'audio/webm' });
+            sendAudioChunkToAI(blob);
+          };
+          localRecorder.start();
+          setTimeout(() => {
+            if (localRecorder && localRecorder.state === 'recording') {
+              localRecorder.stop();
+            }
+          }, 5800);
+        };
+
+        recordSlice();
+        audioChunkInterval = setInterval(recordSlice, 6200);
       } catch (err) {
-        showToast('Could not start transcription');
+        isTranscribing = false;
+        updateTranscribeBtnUI();
+        showToast('Microphone permission needed for AI transcription');
       }
     }
 
     function stopTranscription() {
       isTranscribing = false;
-      if (speechRecognition) {
-        try { speechRecognition.stop(); } catch {}
-        speechRecognition = null;
+      if (audioChunkInterval) {
+        clearInterval(audioChunkInterval);
+        audioChunkInterval = null;
+      }
+      if (audioRecorder && audioRecorder.state === 'recording') {
+        try { audioRecorder.stop(); } catch {}
+      }
+      audioRecorder = null;
+      if (audioStreamRef) {
+        audioStreamRef.getTracks().forEach((t) => t.stop());
+        audioStreamRef = null;
       }
       updateTranscribeBtnUI();
     }
@@ -2152,25 +2409,40 @@
       container.scrollTop = container.scrollHeight;
     }
 
-    function generateAISummary() {
+    async function generateAISummary() {
       if (!transcriptEntries.length) {
         showToast('No transcript lines yet to summarize');
         return;
       }
       const box = document.getElementById('aiSummaryBox');
       const content = document.getElementById('aiSummaryContent');
-      const speakers = [...new Set(transcriptEntries.map((e) => e.speaker))];
-      const actionKeywords = /\b(will|should|need to|follow up|action|deadline|send|share|review|tomorrow|next week)\b/i;
-      const actions = transcriptEntries.filter((e) => actionKeywords.test(e.text)).slice(0, 4);
-
-      const summaryHtml = `
-        <p style="margin-bottom:6px;"><strong>Participants:</strong> ${escapeHtml(speakers.join(', '))} (${transcriptEntries.length} utterances captured)</p>
-        <p style="margin-bottom:6px;"><strong>Key Points:</strong> ${escapeHtml(transcriptEntries.slice(0, 3).map((e) => e.text).join(' • '))}</p>
-        ${actions.length ? `<p><strong>Action Items:</strong><br/>${actions.map((a) => `• ${escapeHtml(a.speaker)}: ${escapeHtml(a.text)}`).join('<br/>')}</p>` : '<p><strong>Action Items:</strong> None explicitly detected.</p>'}
-      `;
-      if (content) content.innerHTML = summaryHtml;
       box?.classList.remove('hidden');
-      showToast('AI summary generated!');
+      if (content) content.innerHTML = '<span style="color:var(--muted);">Generating AI summary...</span>';
+
+      try {
+        const headers = { 'Content-Type': 'application/json' };
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        if (session?.access_token) headers['Authorization'] = `Bearer ${session.access_token}`;
+
+        const res = await fetch('/api/ai-transcribe', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            action: 'summarize',
+            transcript: transcriptEntries,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Summary failed');
+
+        if (content) {
+          content.innerHTML = escapeHtml(data.summary || '').replace(/\n/g, '<br/>');
+        }
+        showToast('AI summary generated!');
+      } catch (err) {
+        if (content) content.innerHTML = `<span style="color:#fca5a5;">${escapeHtml(err.message)}</span>`;
+        showToast('Summary failed: check GEMINI_API_KEY in Vercel');
+      }
     }
 
     function formatTranscriptText(record) {
@@ -2496,9 +2768,11 @@
             const sTile = getOrCreateTile(`screen-${room.localParticipant.identity}`, `${currentUserName}'s Screen`, true);
             sTile.classList.remove('cam-off');
             sTile.classList.add('screen-share');
+            sTile.querySelector('video.screen-video')?.remove();
             const el = pub.track.attach();
             el.className = 'screen-video';
             sTile.appendChild(el);
+            updateScreenShareLayout();
           } else {
             const tile = getOrCreateTile(room.localParticipant.identity, currentUserName, true);
             tile.querySelector('video.camera-video')?.remove();
@@ -2513,6 +2787,7 @@
         room.on(RoomEvent.LocalTrackUnpublished, (pub) => {
           if (pub.source === Track.Source.ScreenShare) {
             document.getElementById(`tile-screen-${room.localParticipant.identity}`)?.remove();
+            updateScreenShareLayout();
             screenEnabled = false;
             const btn = document.getElementById('toggleScreenBtn');
             if (btn) { btn.classList.remove('active'); btn.textContent = '🖥️ Share'; }
@@ -2528,9 +2803,11 @@
             const sTile = getOrCreateTile(`screen-${participant.identity}`, `${participant.name || 'Guest'}'s Screen`, false);
             sTile.classList.remove('cam-off');
             sTile.classList.add('screen-share');
+            sTile.querySelector('video.screen-video')?.remove();
             const el = track.attach();
             el.className = 'screen-video';
             sTile.appendChild(el);
+            updateScreenShareLayout();
           } else {
             const tile = getOrCreateTile(participant.identity, participant.name || 'Guest', false);
             tile.querySelector('video.camera-video')?.remove();
@@ -2545,6 +2822,7 @@
           track.detach().forEach((el) => el.remove());
           if (pub.source === Track.Source.ScreenShare) {
             document.getElementById(`tile-screen-${participant.identity}`)?.remove();
+            updateScreenShareLayout();
           }
         });
 
@@ -2576,6 +2854,7 @@
         room.on(RoomEvent.ParticipantDisconnected, (p) => {
           document.getElementById(`tile-${p.identity}`)?.remove();
           document.getElementById(`tile-screen-${p.identity}`)?.remove();
+          updateScreenShareLayout();
           raisedHands.delete(p.identity);
           refreshParticipantsList();
         });
@@ -2673,9 +2952,11 @@
             const sTile = getOrCreateTile(`screen-${room.localParticipant.identity}`, `${guestName}'s Screen`, true);
             sTile.classList.remove('cam-off');
             sTile.classList.add('screen-share');
+            sTile.querySelector('video.screen-video')?.remove();
             const el = pub.track.attach();
             el.className = 'screen-video';
             sTile.appendChild(el);
+            updateScreenShareLayout();
           } else {
             const tile = getOrCreateTile(room.localParticipant.identity, guestName, true);
             tile.querySelector('video.camera-video')?.remove();
@@ -2689,6 +2970,7 @@
         room.on(RoomEvent.LocalTrackUnpublished, (pub) => {
           if (pub.source === Track.Source.ScreenShare) {
             document.getElementById(`tile-screen-${room.localParticipant.identity}`)?.remove();
+            updateScreenShareLayout();
             screenEnabled = false;
             const btn = document.getElementById('toggleScreenBtn');
             if (btn) { btn.classList.remove('active'); btn.textContent = '🖥️ Share'; }
@@ -2703,9 +2985,11 @@
             const sTile = getOrCreateTile(`screen-${participant.identity}`, `${participant.name || 'Guest'}'s Screen`, false);
             sTile.classList.remove('cam-off');
             sTile.classList.add('screen-share');
+            sTile.querySelector('video.screen-video')?.remove();
             const el = track.attach();
             el.className = 'screen-video';
             sTile.appendChild(el);
+            updateScreenShareLayout();
           } else {
             const tile = getOrCreateTile(participant.identity, participant.name || 'Guest', false);
             tile.querySelector('video.camera-video')?.remove();
@@ -2719,6 +3003,7 @@
           track.detach().forEach((el) => el.remove());
           if (pub.source === Track.Source.ScreenShare) {
             document.getElementById(`tile-screen-${participant.identity}`)?.remove();
+            updateScreenShareLayout();
           }
         });
         room.on(RoomEvent.TrackMuted, (pub, participant) => {
@@ -2744,6 +3029,7 @@
         room.on(RoomEvent.ParticipantDisconnected, (p) => {
           document.getElementById(`tile-${p.identity}`)?.remove();
           document.getElementById(`tile-screen-${p.identity}`)?.remove();
+          updateScreenShareLayout();
           raisedHands.delete(p.identity);
           refreshParticipantsList();
         });

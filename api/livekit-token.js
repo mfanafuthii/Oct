@@ -17,7 +17,7 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: 'Missing LiveKit env vars' });
     }
 
-    const body = req.body || {};
+    const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
     const query = req.query || {};
     const room = (body.room || query.room || '').toString().trim();
     const isGuest = (body.guest || query.guest || '').toString() === '1';
