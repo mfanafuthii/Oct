@@ -8,6 +8,8 @@
   <!-- Supabase JS & LiveKit Client SDK -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
+  <!-- MediaPipe Selfie Segmentation for true person cutout virtual backgrounds -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js" crossorigin="anonymous"></script>
 
   <style>
     :root {
@@ -291,6 +293,76 @@
     .auth-footer { text-align: center; font-size: 11.5px; color: #6b7d76; margin-top: 28px; line-height: 1.5; }
 
     
+    
+    /* ================= GUEST MODE & AUTH CHOICE ================= */
+    .guest-divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 18px 0 14px;
+      font-size: 11.5px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .guest-divider::before, .guest-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+    .guest-btn {
+      width: 100%;
+      padding: 11px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border-green);
+      background: var(--green-soft);
+      color: var(--green);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .guest-btn:hover { background: rgba(16, 201, 143, 0.22); }
+    .auth-method-choice {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 4px;
+    }
+    .auth-method-opt {
+      flex: 1;
+      padding: 8px 10px;
+      border-radius: 7px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .auth-method-opt.selected {
+      background: var(--green-soft);
+      color: var(--green);
+      border: 1px solid var(--border-green);
+    }
+    .guest-avatar-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px;
+      border-radius: 10px;
+      border: 1.5px dashed var(--border-green);
+      background: rgba(16, 201, 143, 0.04);
+      cursor: pointer;
+      margin-bottom: 14px;
+    }
+    .guest-avatar-row:hover { background: rgba(16, 201, 143, 0.1); }
+
     /* ================= MFA / GOOGLE AUTHENTICATOR ================= */
     .mfa-box {
       display: flex;
@@ -1059,8 +1131,45 @@
             <button type="button" class="link-green" id="forgotPasswordBtn">Forgot password?</button>
           </div>
 
+          <!-- Security preference toggle (Email confirmation vs Google Authenticator) -->
+          <div id="authMethodToggleWrap" class="hidden">
+            <div style="font-size:11.5px;color:var(--muted);margin-bottom:6px;">Choose verification method:</div>
+            <div class="auth-method-choice">
+              <button type="button" class="auth-method-opt selected" data-method="totp">Google Authenticator</button>
+              <button type="button" class="auth-method-opt" data-method="email">Email Confirmation</button>
+            </div>
+          </div>
+
           <button type="button" class="btn-green" id="authSubmitBtn">Sign In</button>
           <button type="button" class="auth-toggle-btn" id="authToggleBtn">Don't have an account? Sign up</button>
+
+          <div class="guest-divider">or</div>
+          <button type="button" class="guest-btn" id="openGuestModeBtn">Join as Guest (Code Only)</button>
+        </div>
+
+        <!-- Guest Mode View (No sign-in required: only name, room code & optional profile picture) -->
+        <div id="guestJoinView" class="hidden">
+          <p class="mfa-note" style="margin-bottom:14px;text-align:left;">
+            Enter the meeting code to join right away — no account required.
+          </p>
+
+          <label class="guest-avatar-row" for="guestAvatarFileInput">
+            <div class="avatar-mini" id="guestAvatarPreview" style="width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#10c98f,#0d9488);color:#04130d;font-weight:800;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;">?</div>
+            <div style="text-align:left;">
+              <strong style="display:block;font-size:12.5px;color:var(--text);">Upload Profile Picture</strong>
+              <span style="font-size:11px;color:var(--muted);">Optional · shown when camera is off</span>
+            </div>
+          </label>
+          <input id="guestAvatarFileInput" type="file" accept="image/*" class="hidden" />
+
+          <div class="auth-input-wrap">
+            <input id="guestNameInput" class="auth-input" type="text" placeholder="Your display name" />
+          </div>
+          <div class="auth-input-wrap">
+            <input id="guestRoomInput" class="auth-input" type="text" placeholder="Enter meeting code (e.g. standup-123)" />
+          </div>
+          <button type="button" class="btn-green" id="guestJoinSubmitBtn">Join Meeting</button>
+          <button type="button" class="auth-toggle-btn" id="guestBackBtn">← Back to Sign In</button>
         </div>
 
         <!-- Google Authenticator (TOTP) Setup View (New Sign-Ups) -->
@@ -1073,6 +1182,7 @@
           <div class="mfa-secret-chip" id="mfaSecretText">Loading...</div>
           <input id="mfaEnrollCodeInput" class="auth-input mfa-code-input" type="text" inputmode="numeric" maxlength="6" placeholder="000000" />
           <button type="button" class="btn-green" id="mfaEnrollVerifyBtn">Verify &amp; Enter OMN1 Teams</button>
+          <button type="button" class="auth-toggle-btn" id="mfaSkipToDashboardBtn" style="color:var(--green);">Skip for now &amp; use Email login</button>
           <button type="button" class="auth-toggle-btn" id="mfaEnrollCancelBtn">Cancel &amp; Sign Out</button>
         </div>
 
@@ -1329,9 +1439,9 @@
     // =========================================================
     // 0. SUPABASE CONFIG — Replace with your project values
     // =========================================================
-    const SUPABASE_URL = 'https://avuhmkrvoewduyzcrdey.supabase.co';
-    const SUPABASE_ANON_KEY = 'sb_publishable_Xzk0Y9o9p_J1lOkYApm-Ww_11CtMsmZ';
-    const supabaseClient = window.supabase.createClient('https://avuhmkrvoewduyzcrdey.supabase.co', 'sb_publishable_Xzk0Y9o9p_J1lOkYApm-Ww_11CtMsmZ');
+    const SUPABASE_URL = 'YOUR_SUPABASE_URL';
+    const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     window.supabaseClient = supabaseClient;
 
     let room = null;
@@ -1613,6 +1723,23 @@
         cancelAnimationFrame(bgAnimationId);
         bgAnimationId = null;
       }
+      segBusy = false;
+    }
+
+    let selfieSegmentation = null;
+    let latestSegmentationMask = null;
+    let segBusy = false;
+
+    function initSelfieSegmentation() {
+      if (selfieSegmentation || typeof window.SelfieSegmentation === 'undefined') return selfieSegmentation;
+      selfieSegmentation = new window.SelfieSegmentation({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`,
+      });
+      selfieSegmentation.setOptions({ modelSelection: 1, selfieMode: false });
+      selfieSegmentation.onResults((results) => {
+        latestSegmentationMask = results.segmentationMask;
+      });
+      return selfieSegmentation;
     }
 
     function applyBackgroundEffect(mode) {
@@ -1645,7 +1772,6 @@
         localTile.classList.add(mode);
       }
 
-      // Render live background canvas effect when camera is ON
       const video = localTile.querySelector('video.camera-video');
       let canvas = localTile.querySelector('canvas.bg-canvas');
       if (!canvas) {
@@ -1657,6 +1783,11 @@
 
       localTile.classList.add('has-bg-effect');
       const ctx = canvas.getContext('2d');
+
+      // Offscreen canvas to composite person cutout cleanly without any circle
+      const personCanvas = document.createElement('canvas');
+      const pCtx = personCanvas.getContext('2d');
+
       let bgImg = null;
       if (mode === 'bg-custom' && customBgDataUrl) {
         bgImg = new Image();
@@ -1667,7 +1798,9 @@
         bgImg.src = BG_URLS[mode];
       }
 
-      const drawFrame = () => {
+      const seg = initSelfieSegmentation();
+
+      const drawFrame = async () => {
         if (selectedBgMode !== mode || !room || !camEnabled) {
           bgAnimationId = null;
           return;
@@ -1677,41 +1810,45 @@
         if (canvas.width !== w || canvas.height !== h) {
           canvas.width = w;
           canvas.height = h;
+          personCanvas.width = w;
+          personCanvas.height = h;
         }
 
+        // Send video frame to MediaPipe Selfie Segmentation for true person cutout
+        if (seg && video.readyState >= 2 && !segBusy) {
+          segBusy = true;
+          try {
+            await seg.send({ image: video });
+          } catch {}
+          segBusy = false;
+        }
+
+        // 1. Draw the full replacement background (blur, gradient, preset image, or custom upload)
         if (mode === 'blur') {
-          ctx.filter = 'blur(12px)';
+          ctx.filter = 'blur(14px)';
           ctx.drawImage(video, 0, 0, w, h);
           ctx.filter = 'none';
-          // Sharp portrait center window
-          ctx.save();
-          ctx.beginPath();
-          ctx.ellipse(w / 2, h / 2, w * 0.28, h * 0.44, 0, 0, Math.PI * 2);
-          ctx.clip();
-          ctx.drawImage(video, 0, 0, w, h);
-          ctx.restore();
+        } else if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
+          ctx.drawImage(bgImg, 0, 0, w, h);
         } else {
-          if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
-            ctx.drawImage(bgImg, 0, 0, w, h);
-          } else {
-            const grad = ctx.createLinearGradient(0, 0, w, h);
-            grad.addColorStop(0, '#064e3b');
-            grad.addColorStop(1, '#0f172a');
-            ctx.fillStyle = grad;
-            ctx.fillRect(0, 0, w, h);
-          }
-          // Framed portrait video overlay inside virtual studio background
-          ctx.save();
-          ctx.beginPath();
-          ctx.ellipse(w / 2, h * 0.54, w * 0.30, h * 0.44, 0, 0, Math.PI * 2);
-          ctx.clip();
+          const grad = ctx.createLinearGradient(0, 0, w, h);
+          grad.addColorStop(0, '#064e3b');
+          grad.addColorStop(1, '#0f172a');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+        }
+
+        // 2. Composite ONLY the detected person (hiding their entire real background, no circle!)
+        if (latestSegmentationMask) {
+          pCtx.clearRect(0, 0, w, h);
+          pCtx.drawImage(latestSegmentationMask, 0, 0, w, h);
+          pCtx.globalCompositeOperation = 'source-in';
+          pCtx.drawImage(video, 0, 0, w, h);
+          pCtx.globalCompositeOperation = 'source-over';
+          ctx.drawImage(personCanvas, 0, 0, w, h);
+        } else {
+          // While segmentation model finishes loading (~0.5s), show normal video without circle
           ctx.drawImage(video, 0, 0, w, h);
-          ctx.restore();
-          ctx.strokeStyle = 'rgba(16, 201, 143, 0.55)';
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.ellipse(w / 2, h * 0.54, w * 0.30, h * 0.44, 0, 0, Math.PI * 2);
-          ctx.stroke();
         }
 
         bgAnimationId = requestAnimationFrame(drawFrame);
@@ -2073,6 +2210,17 @@
       input.type = input.type === 'password' ? 'text' : 'password';
     });
 
+    let preferredAuthMethod = localStorage.getItem('omn1_auth_method') || 'totp';
+    let isGuestMode = false;
+
+    document.querySelectorAll('.auth-method-opt').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        preferredAuthMethod = btn.dataset.method;
+        localStorage.setItem('omn1_auth_method', preferredAuthMethod);
+        document.querySelectorAll('.auth-method-opt').forEach((b) => b.classList.toggle('selected', b === btn));
+      });
+    });
+
     document.getElementById('authToggleBtn')?.addEventListener('click', () => {
       isSignUp = !isSignUp;
       document.getElementById('authSubtitle').textContent = isSignUp
@@ -2082,6 +2230,57 @@
       document.getElementById('authToggleBtn').textContent = isSignUp
         ? 'Already have an account? Sign in'
         : "Don't have an account? Sign up";
+      document.getElementById('authMethodToggleWrap')?.classList.toggle('hidden', !isSignUp);
+    });
+
+    // Open / close Guest Mode view
+    document.getElementById('openGuestModeBtn')?.addEventListener('click', () => {
+      const sharedRoom = new URLSearchParams(window.location.search).get('room');
+      if (sharedRoom) document.getElementById('guestRoomInput').value = sharedRoom;
+      renderAvatarInto(document.getElementById('guestAvatarPreview'), document.getElementById('guestNameInput')?.value || 'G', getMyAvatarData());
+      showAuthSubView('guestJoinView');
+    });
+    document.getElementById('guestBackBtn')?.addEventListener('click', () => {
+      showAuthSubView('authCredentialsView');
+    });
+    document.getElementById('guestNameInput')?.addEventListener('input', (e) => {
+      renderAvatarInto(document.getElementById('guestAvatarPreview'), e.target.value || 'G', getMyAvatarData());
+    });
+    document.getElementById('guestAvatarFileInput')?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      compressAndSaveAvatar(file);
+      setTimeout(() => {
+        renderAvatarInto(document.getElementById('guestAvatarPreview'), document.getElementById('guestNameInput')?.value || 'G', getMyAvatarData());
+      }, 250);
+      e.target.value = '';
+    });
+    document.getElementById('guestJoinSubmitBtn')?.addEventListener('click', async () => {
+      const gName = document.getElementById('guestNameInput')?.value?.trim();
+      const gRoom = document.getElementById('guestRoomInput')?.value?.trim();
+      if (!gName) return showToast('Enter your display name');
+      if (!gRoom) return showToast('Enter the meeting code');
+      currentUserName = gName;
+      isGuestMode = true;
+      await joinRoomAsGuest(gRoom, gName);
+    });
+    document.getElementById('guestRoomInput')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('guestJoinSubmitBtn')?.click();
+    });
+
+    // Allow users to skip Authenticator setup and use standard email login
+    document.getElementById('mfaSkipToDashboardBtn')?.addEventListener('click', async () => {
+      localStorage.setItem('omn1_auth_method', 'email');
+      preferredAuthMethod = 'email';
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (session?.user) {
+        currentUserName = session.user.user_metadata?.full_name || session.user.email.split('@')[0];
+        document.getElementById('userGreeting').textContent = session.user.email;
+        updateLobbyAvatarPreview();
+        renderRecentRooms();
+        renderSavedTranscripts();
+        showScreen('lobbyScreen');
+      }
     });
 
     document.getElementById('forgotPasswordBtn')?.addEventListener('click', async () => {
@@ -2095,13 +2294,14 @@
     let pendingMfaFactorId = null;
 
     function showAuthSubView(viewId) {
-      ['authCredentialsView', 'mfaEnrollView', 'mfaChallengeView'].forEach((id) => {
+      ['authCredentialsView', 'mfaEnrollView', 'mfaChallengeView', 'guestJoinView'].forEach((id) => {
         document.getElementById(id)?.classList.toggle('hidden', id !== viewId);
       });
       const sub = document.getElementById('authSubtitle');
       if (sub) {
         if (viewId === 'mfaEnrollView') sub.textContent = 'Set up Google Authenticator';
         else if (viewId === 'mfaChallengeView') sub.textContent = 'Two-Factor Verification';
+        else if (viewId === 'guestJoinView') sub.textContent = 'Join Meeting as Guest';
         else sub.textContent = isSignUp ? 'Create your OMN1 Teams account' : 'Sign in to connect with your team';
       }
     }
@@ -2203,7 +2403,11 @@
         if (res.error) throw res.error;
 
         if (isSignUp && !res.data.session) {
-          showToast('Disable "Confirm email" in Supabase Auth to use Google Authenticator directly.');
+          if (preferredAuthMethod === 'email') {
+            showToast('Confirmation email sent! Check your inbox to verify your account.');
+          } else {
+            showToast('Account created. Confirm your email or disable "Confirm email" in Supabase Auth for instant Authenticator setup.');
+          }
           return;
         }
         await checkSession();
@@ -2225,19 +2429,18 @@
       const { data: factorsData } = await supabaseClient.auth.mfa.listFactors();
       const verifiedTotp = (factorsData?.totp || []).find((f) => f.status === 'verified');
 
-      if (!verifiedTotp) {
-        // First time signing in -> prompt to scan QR code with Google Authenticator
+      if (!verifiedTotp && preferredAuthMethod === 'totp') {
+        // User chose Google Authenticator -> prompt to scan QR code (with Skip option)
         try {
           await startMfaEnrollment();
           return;
         } catch (err) {
           console.warn('MFA enroll warning:', err);
           showToast(err.message || 'Could not start Authenticator setup');
-          return;
         }
       }
 
-      if (aalData?.currentLevel !== 'aal2') {
+      if (verifiedTotp && aalData?.currentLevel !== 'aal2') {
         // Returning user -> require 6-digit code from Google Authenticator
         pendingMfaFactorId = verifiedTotp.id;
         document.getElementById('mfaChallengeCodeInput').value = '';
@@ -2430,6 +2633,166 @@
       }
     }
 
+    
+    async function joinRoomAsGuest(roomName, guestName) {
+      try {
+        showToast('Joining as guest...');
+        const guestId = `guest-${Math.random().toString(36).slice(2, 10)}`;
+        const params = new URLSearchParams({
+          room: roomName,
+          name: guestName,
+          identity: guestId,
+          guest: '1',
+        });
+        const res = await fetch(`/api/livekit-token?${params.toString()}`, { method: 'GET' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `Could not join room (${res.status})`);
+
+        const livekitUrl = data.url || data.wsUrl || data.livekitUrl;
+        if (!livekitUrl || !data.token) throw new Error('Backend did not return LiveKit URL or token');
+
+        const { Room, RoomEvent, Track } = window.LivekitClient;
+        room = new Room({ adaptiveStream: true, dynacast: true });
+        window.room = room;
+        currentRoomName = roomName;
+
+        const badge = document.getElementById('roomCodeBadge');
+        if (badge) { badge.dataset.room = roomName; badge.textContent = roomName; }
+
+        document.getElementById('videoGrid').innerHTML = '';
+        document.getElementById('remoteAudioContainer').innerHTML = '';
+        resetMeetingState();
+
+        // Hide host-only buttons for guests
+        document.getElementById('muteAllBtn')?.classList.add('hidden');
+        document.getElementById('lockRoomBtn')?.classList.add('hidden');
+
+        room.on(RoomEvent.LocalTrackPublished, (pub) => {
+          if (pub.track?.kind !== Track.Kind.Video) return;
+          if (pub.source === Track.Source.ScreenShare) {
+            const sTile = getOrCreateTile(`screen-${room.localParticipant.identity}`, `${guestName}'s Screen`, true);
+            sTile.classList.remove('cam-off');
+            sTile.classList.add('screen-share');
+            const el = pub.track.attach();
+            el.className = 'screen-video';
+            sTile.appendChild(el);
+          } else {
+            const tile = getOrCreateTile(room.localParticipant.identity, guestName, true);
+            tile.querySelector('video.camera-video')?.remove();
+            const el = pub.track.attach();
+            el.className = 'camera-video';
+            tile.insertBefore(el, tile.firstChild);
+            tile.classList.toggle('cam-off', !camEnabled);
+            if (selectedBgMode !== 'none') applyBackgroundEffect(selectedBgMode);
+          }
+        });
+        room.on(RoomEvent.LocalTrackUnpublished, (pub) => {
+          if (pub.source === Track.Source.ScreenShare) {
+            document.getElementById(`tile-screen-${room.localParticipant.identity}`)?.remove();
+            screenEnabled = false;
+            const btn = document.getElementById('toggleScreenBtn');
+            if (btn) { btn.classList.remove('active'); btn.textContent = '🖥️ Share'; }
+          }
+        });
+        room.on(RoomEvent.TrackSubscribed, (track, pub, participant) => {
+          if (track.kind === Track.Kind.Audio) {
+            document.getElementById('remoteAudioContainer')?.appendChild(track.attach());
+            return;
+          }
+          if (pub.source === Track.Source.ScreenShare) {
+            const sTile = getOrCreateTile(`screen-${participant.identity}`, `${participant.name || 'Guest'}'s Screen`, false);
+            sTile.classList.remove('cam-off');
+            sTile.classList.add('screen-share');
+            const el = track.attach();
+            el.className = 'screen-video';
+            sTile.appendChild(el);
+          } else {
+            const tile = getOrCreateTile(participant.identity, participant.name || 'Guest', false);
+            tile.querySelector('video.camera-video')?.remove();
+            const el = track.attach();
+            el.className = 'camera-video';
+            tile.insertBefore(el, tile.firstChild);
+            tile.classList.toggle('cam-off', pub.isMuted);
+          }
+        });
+        room.on(RoomEvent.TrackUnsubscribed, (track, pub, participant) => {
+          track.detach().forEach((el) => el.remove());
+          if (pub.source === Track.Source.ScreenShare) {
+            document.getElementById(`tile-screen-${participant.identity}`)?.remove();
+          }
+        });
+        room.on(RoomEvent.TrackMuted, (pub, participant) => {
+          if (pub.kind === Track.Kind.Video && pub.source === Track.Source.Camera) {
+            document.getElementById(`tile-${participant.identity}`)?.classList.add('cam-off');
+          }
+        });
+        room.on(RoomEvent.TrackUnmuted, (pub, participant) => {
+          if (pub.kind === Track.Kind.Video && pub.source === Track.Source.Camera) {
+            document.getElementById(`tile-${participant.identity}`)?.classList.remove('cam-off');
+          }
+        });
+        room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
+          const ids = new Set(speakers.map((s) => s.identity));
+          document.querySelectorAll('.video-tile').forEach((t) => t.classList.toggle('speaking', ids.has(t.dataset.identity)));
+        });
+        room.on(RoomEvent.ParticipantConnected, (p) => {
+          getOrCreateTile(p.identity, p.name || 'Guest', false);
+          refreshParticipantsList();
+          sendDataPayload({ type: 'profile', avatarUrl: getMyAvatarData(), name: guestName });
+          showToast(`${p.name || 'Someone'} joined`);
+        });
+        room.on(RoomEvent.ParticipantDisconnected, (p) => {
+          document.getElementById(`tile-${p.identity}`)?.remove();
+          document.getElementById(`tile-screen-${p.identity}`)?.remove();
+          raisedHands.delete(p.identity);
+          refreshParticipantsList();
+        });
+        room.on(RoomEvent.DataReceived, (payloadBytes, participant) => {
+          try {
+            const msg = JSON.parse(new TextDecoder().decode(payloadBytes));
+            const sender = participant?.name || participant?.identity || 'Someone';
+            if (msg.type === 'reaction' && msg.emoji) spawnFloatingReaction(msg.emoji);
+            else if (msg.type === 'hand' && participant?.identity) {
+              document.getElementById(`tile-${participant.identity}`)?.classList.toggle('hand-raised', Boolean(msg.raised));
+              if (msg.raised) raisedHands.add(participant.identity); else raisedHands.delete(participant.identity);
+              refreshParticipantsList();
+            } else if (msg.type === 'chat' && msg.text) appendChatMessage(sender, msg.text, false, Boolean(msg.private));
+            else if (msg.type === 'profile' && msg.avatarUrl && participant?.identity) {
+              participantAvatars.set(participant.identity, msg.avatarUrl);
+              const circle = document.getElementById(`tile-${participant.identity}`)?.querySelector('.avatar-circle');
+              if (circle) renderAvatarInto(circle, sender, msg.avatarUrl);
+            } else if (msg.type === 'profile_request') {
+              sendDataPayload({ type: 'profile', avatarUrl: getMyAvatarData(), name: guestName });
+            } else if (msg.type === 'transcript' && msg.entry) addTranscriptEntry(msg.entry);
+          } catch {}
+        });
+        room.on(RoomEvent.Disconnected, () => {
+          clearInterval(timerInterval);
+          stopBgCanvasLoop();
+          showToast('Disconnected from meeting');
+        });
+
+        await room.connect(livekitUrl, data.token);
+        getOrCreateTile(room.localParticipant.identity, guestName, true);
+        room.remoteParticipants.forEach((p) => getOrCreateTile(p.identity, p.name || 'Guest', false));
+
+        await room.localParticipant.setMicrophoneEnabled(micEnabled);
+        await room.localParticipant.setCameraEnabled(camEnabled);
+
+        await sendDataPayload({ type: 'profile', avatarUrl: getMyAvatarData(), name: guestName });
+        await sendDataPayload({ type: 'profile_request' });
+
+        window.history.replaceState({}, '', `${window.location.origin}/?room=${encodeURIComponent(roomName)}`);
+        refreshParticipantsList();
+        startMeetingTimer();
+        showScreen('meetingScreen');
+        showToast(`Joined as guest: ${roomName}`);
+      } catch (err) {
+        console.error('joinRoomAsGuest error:', err);
+        showToast(`Connection failed: ${err.message}`);
+      }
+    }
+
     document.getElementById('createMeetingBtn')?.addEventListener('click', () => {
       joinRoom(generateRoomSlug(document.getElementById('newRoomTitleInput')?.value?.trim()));
     });
@@ -2531,8 +2894,16 @@
       clearInterval(timerInterval);
       if (room) { await room.disconnect(); room = null; window.room = null; }
       resetMeetingState();
-      renderSavedTranscripts();
-      showScreen('lobbyScreen');
+      document.getElementById('muteAllBtn')?.classList.remove('hidden');
+      document.getElementById('lockRoomBtn')?.classList.remove('hidden');
+      if (isGuestMode) {
+        isGuestMode = false;
+        showAuthSubView('guestJoinView');
+        showScreen('authScreen');
+      } else {
+        renderSavedTranscripts();
+        showScreen('lobbyScreen');
+      }
       showToast('Left meeting');
     });
 

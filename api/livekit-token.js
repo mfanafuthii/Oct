@@ -13,29 +13,69 @@ export default async function handler(req, res) {
     const livekitApiKey = process.env.LIVEKIT_API_KEY;
     const livekitApiSecret = process.env.LIVEKIT_API_SECRET;
 
-    if (!supabaseUrl || !supabaseServiceKey) return res.status(500).json({ error: 'Missing Supabase env vars' });
-    if (!livekitUrl || !livekitApiKey || !livekitApiSecret) return res.status(500).json({ error: 'Missing LiveKit env vars' });
-
-    const authHeader = req.headers.authorization || '';
-    const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
-    if (!bearerToken) return res.status(401).json({ error: 'Missing Authorization token' });
-
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
-    const { data: { user }, error: authError } = await supabase.auth.getUser(bearerToken);
-    if (authError || !user) return res.status(401).json({ error: 'Invalid or expired session token' });
+    if (!livekitUrl || !livekitApiKey || !livekitApiSecret) {
+      return res.status(500).json({ error: 'Missing LiveKit env vars' });
+    }
 
     const body = req.body || {};
     const query = req.query || {};
     const room = (body.room || query.room || '').toString().trim();
-    const participantName = (body.participant || body.name || query.participant || query.name || user.user_metadata?.full_name || user.email || 'Guest').toString().trim();
-    const participantIdentity = (body.participantID || body.identity || query.participantID || query.identity || user.id).toString().trim();
-    if (!room) return res.status(400).json({ error: 'Missing room parameter' });
+    const isGuest = (body.guest || query.guest || '').toString() === '1';
 
-    const at = new AccessToken(livekitApiKey, livekitApiSecret, { identity: participantIdentity, name: participantName });
-    at.addGrant({ roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: true });
+    if (!room) {
+      return res.status(400).json({ error: 'Missing room parameter' });
+    }
+
+    let participantName = (body.participant || body.name || query.participant || query.name || 'Guest').toString().trim();
+    let participantIdentity = (body.participantID || body.identity || query.participantID || query.identity || '').toString().trim();
+
+    if (isGuest) {
+      // Guest mode: no Supabase login required — only room code + display name
+      if (!participantIdentity) {
+        participantIdentity = `guest-${Math.random().toString(36).slice(2, 10)}`;
+      }
+      participantName = `${participantName || 'Guest'} (Guest)`;
+    } else {
+      if (!supabaseUrl || !supabaseServiceKey) {
+        return res.status(500).json({ error: 'Missing Supabase env vars' });
+      }
+      const authHeader = req.headers.authorization || '';
+      const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+      if (!bearerToken) return res.status(401).json({ error: 'Missing Authorization token' });
+
+      const supabase = createClient(supabaseUrl, supabaseServiceKey);
+      const { data: { user }, error: authError } = await supabase.auth.getUser(bearerToken);
+      if (authError || !user) return res.status(401).json({ error: 'Invalid or expired session token' });
+
+      participantName = (body.participant || body.name || query.participant || query.name || user.user_metadata?.full_name || user.email || 'Member').toString().trim();
+      participantIdentity = (body.participantID || body.identity || query.participantID || query.identity || user.id).toString().trim();
+    }
+
+    const at = new AccessToken(livekitApiKey, livekitApiSecret, {
+      identity: participantIdentity,
+      name: participantName,
+    });
+    at.addGrant({
+      roomJoin: true,
+      room,
+      canPublish: true,
+      canSubscribe: true,
+      canPublishData: true,
+    });
     const token = await at.toJwt();
 
-    return res.status(200).json({ token, url: livekitUrl, wsUrl: livekitUrl, livekitUrl, room, participant: participantName, participantID: participantIdentity, identity: participantIdentity, name: participantName });
+    return res.status(200).json({
+      token,
+      url: livekitUrl,
+      wsUrl: livekitUrl,
+      livekitUrl,
+      room,
+      participant: participantName,
+      participantID: participantIdentity,
+      identity: participantIdentity,
+      name: participantName,
+      isGuest,
+    });
   } catch (err) {
     console.error('livekit-token error:', err);
     return res.status(500).json({ error: err?.message || 'Internal server error' });
