@@ -2524,6 +2524,18 @@
       border-radius: 8px !important;
     }
 
+
+    /* Fix browser autofill white background on dark inputs */
+    input:-webkit-autofill,
+    input:-webkit-autofill:hover,
+    input:-webkit-autofill:focus,
+    input:-webkit-autofill:active {
+      -webkit-box-shadow: 0 0 0 1000px #070b0a inset !important;
+      -webkit-text-fill-color: #f3f7f5 !important;
+      caret-color: #f3f7f5 !important;
+      transition: background-color 5000s ease-in-out 0s;
+    }
+
   </style>
   <script type="module">
     try {
@@ -3245,10 +3257,18 @@
     // =========================================================
     // 0. SUPABASE CONFIG — Replace with your project values
     // =========================================================
-    const SUPABASE_URL = 'https://avuhmkrvoewduyzcrdey.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_Xzk0Y9o9p_J1lOkYApm-Ww_11CtMsmZ';
+    const SUPABASE_URL = 'https://avuhmkrvoewduyzcrdey.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_Xzk0Y9o9p_J1lOkYApm-Ww_11CtMsmZ';
-    const supabaseClient = window.supabase.createClient('https://avuhmkrvoewduyzcrdey.supabase.co', 'sb_publishable_Xzk0Y9o9p_J1lOkYApm-Ww_11CtMsmZ');
+    let supabaseClient = null;
+    try {
+      if (window.supabase && /^https?:\/\//.test(SUPABASE_URL)) {
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      } else {
+        console.warn('Supabase credentials not set yet in public/index.html');
+      }
+    } catch (e) {
+      console.error('Supabase init error:', e);
+    }
     window.supabaseClient = supabaseClient;
 
     let room = null;
@@ -3916,7 +3936,12 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_Xzk0Y9o9p_J1lOkYApm-Ww_11CtM
           if (!base64Audio) return;
 
           const headers = { 'Content-Type': 'application/json' };
-          const { data: { session } } = await supabaseClient.auth.getSession();
+          if (!supabaseClient) {
+        showAuthSubView('authCredentialsView');
+        showScreen('authScreen');
+        return;
+      }
+      const { data: { session } } = await supabaseClient.auth.getSession();
           if (session?.access_token) {
             headers['Authorization'] = `Bearer ${session.access_token}`;
           }
@@ -4297,6 +4322,7 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_Xzk0Y9o9p_J1lOkYApm-Ww_11CtM
     });
 
     document.getElementById('authSubmitBtn')?.addEventListener('click', async () => {
+      if (!supabaseClient) return showToast('Please set SUPABASE_URL & SUPABASE_ANON_KEY in public/index.html');
       const email = document.getElementById('authEmail').value.trim();
       const password = document.getElementById('authPassword').value;
       if (!email || !password) return showToast('Enter email and password');
@@ -6211,7 +6237,7 @@ Click to join video conference`;
     });
 
     // Listen for Supabase PASSWORD_RECOVERY event when user clicks the reset link in their email
-    supabaseClient.auth.onAuthStateChange((event) => {
+    supabaseClient?.auth.onAuthStateChange((event) => {
       if (event === 'PASSWORD_RECOVERY') {
         isPasswordRecovery = true;
         showScreen('authScreen');
