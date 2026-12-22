@@ -1040,6 +1040,94 @@
       .hub-msg-row { max-width: 92%; }
     }
 
+
+    /* ================= OMN1 TEAMS CALENDAR HUB ================= */
+    #calendarHubView {
+      display: grid;
+      grid-template-columns: 1fr 360px;
+      gap: 16px;
+      min-height: calc(100dvh - 108px);
+    }
+    .cal-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-green);
+      border-radius: 18px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .cal-header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .cal-header-row h2 { font-size: 20px; font-weight: 800; }
+    .cal-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      max-height: 68dvh;
+    }
+    .cal-event-card {
+      background: #0b1310;
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--green);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .cal-event-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .cal-event-title { font-size: 14.5px; font-weight: 700; color: var(--text); }
+    .cal-event-meta { font-size: 12px; color: var(--muted); }
+    .cal-event-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 4px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      background: var(--green-soft);
+      border: 1px solid var(--border-green);
+      color: var(--green);
+      font-size: 12px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      width: fit-content;
+    }
+    .cal-event-link:hover { background: rgba(16, 201, 143, 0.24); }
+    .cal-form-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; display: block; font-weight: 600; }
+    .cal-reminder-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(16, 201, 143, 0.14);
+      color: var(--green);
+      width: fit-content;
+    }
+    .cal-reminder-pill.sent {
+      background: rgba(245, 158, 11, 0.16);
+      color: var(--amber);
+    }
+    @media (max-width: 900px) {
+      #calendarHubView { grid-template-columns: 1fr; }
+    }
+
     /* ================= MEETING SCREEN ================= */
     #meetingScreen {
       position: relative;
@@ -1826,6 +1914,7 @@
         <div class="topbar-nav">
           <button type="button" class="nav-tab-btn active" id="navMeetingsBtn">📹 Meetings</button>
           <button type="button" class="nav-tab-btn" id="navChatsBtn">💬 Chats</button>
+          <button type="button" class="nav-tab-btn" id="navCalendarBtn">📅 Calendar</button>
         </div>
       </div>
       <div class="lobby-user-bar">
@@ -1946,6 +2035,7 @@
         <div class="chat-sidebar-head">
           <h3>Chats</h3>
           <div style="display:flex;gap:4px;">
+            <button type="button" class="ctrl-btn" id="addUserEmailBtn" title="Add registered user by email">@ Email</button>
             <button type="button" class="ctrl-btn" id="newChatBtn" title="New DM or group chat">+ New</button>
             <button type="button" class="ctrl-btn" id="markAllReadBtn" title="Shortcut: Shift+Esc">✓ Read</button>
           </div>
@@ -1964,8 +2054,10 @@
           <div class="chat-main-actions">
             <input id="inChatSearchInput" class="auth-input" type="text" placeholder="Search in chat..." style="padding:6px 10px;font-size:12px;width:140px;" />
             <button type="button" class="ctrl-btn" id="toggleCompactBtn" title="Compact vs Comfy view">☰ Density</button>
+            <button type="button" class="ctrl-btn" id="chatRecordBtn" title="Record screen & voice from chat">⏺ Rec</button>
+            <button type="button" class="ctrl-btn" id="chatVoiceCallBtn" title="Start voice call (mic only)">📞 Voice</button>
+            <button type="button" class="ctrl-btn active" id="meetNowBtn" title="Start video call from this chat">📹 Video</button>
             <button type="button" class="ctrl-btn" id="askGeminiChatBtn" title="Ask Gemini AI about this chat">✨ Ask Gemini</button>
-            <button type="button" class="ctrl-btn active" id="meetNowBtn" title="Start instant video call from this chat">📹 Meet Now</button>
           </div>
         </div>
 
@@ -2017,6 +2109,48 @@
           </div>
         </div>
       </section>
+    </div>
+
+    <!-- ================= CALENDAR HUB VIEW (Shared Inviter/Invitee Meetings + 30m Email Reminders) ================= -->
+    <div id="calendarHubView" class="hidden">
+      <section class="cal-panel">
+        <div class="cal-header-row">
+          <div>
+            <h2>📅 Team Calendar</h2>
+            <p style="font-size:12.5px;color:var(--muted);margin-top:2px;">
+              Meetings appear for both the organizer and invited attendees. Click any meeting link to jump straight into the video conference.
+            </p>
+          </div>
+          <button type="button" class="ctrl-btn" id="refreshCalendarBtn">↻ Refresh</button>
+        </div>
+        <div id="calendarEventsList" class="cal-list">
+          <span class="recent-empty">No scheduled meetings yet. Use the form to schedule one.</span>
+        </div>
+      </section>
+
+      <aside class="cal-panel">
+        <h3 style="font-size:16px;font-weight:800;">Schedule a Meeting</h3>
+        <div>
+          <label class="cal-form-label" for="calTitleInput">Meeting Title</label>
+          <input id="calTitleInput" class="auth-input" type="text" placeholder="e.g. Sprint Planning" />
+        </div>
+        <div>
+          <label class="cal-form-label" for="calStartInput">Date &amp; Time</label>
+          <input id="calStartInput" class="auth-input" type="datetime-local" />
+        </div>
+        <div>
+          <label class="cal-form-label" for="calInviteesInput">Invite by Email (comma-separated)</label>
+          <input id="calInviteesInput" class="auth-input" type="text" placeholder="alice@omn1.co.za, bob@omn1.co.za" />
+        </div>
+        <div>
+          <label class="cal-form-label" for="calDescInput">Agenda / Notes (optional)</label>
+          <textarea id="calDescInput" class="auth-input" rows="3" placeholder="Topics to cover..."></textarea>
+        </div>
+        <div style="font-size:11.5px;color:var(--muted);line-height:1.45;">
+          📧 An automatic reminder email is queued for <strong>30 minutes before</strong> the meeting starts.
+        </div>
+        <button type="button" class="btn-green" id="createCalendarMeetingBtn">Schedule &amp; Send Invites</button>
+      </aside>
     </div>
   </div><!-- /#lobbyScreen -->
 
@@ -4389,6 +4523,287 @@
       if (e.shiftKey && e.key === 'Escape') {
         document.getElementById('markAllReadBtn')?.click();
       }
+    });
+
+
+    // =========================================================
+    // PERSISTENT PROFILE PICTURES (Supabase Storage `avatars`)
+    // Stays saved across logins & devices until user removes it
+    // =========================================================
+    async function uploadPersistentAvatar(file) {
+      if (!file || !file.type.startsWith('image/')) return showToast('Please select a valid image');
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      // Always update local cache immediately for fast UI
+      compressAndSaveAvatar(file);
+      if (!session?.user) return; // guest mode keeps local copy only
+
+      try {
+        const path = `${session.user.id}/avatar.jpg`;
+        const { error: upErr } = await supabaseClient.storage
+          .from('avatars')
+          .upload(path, file, { contentType: file.type, upsert: true });
+        if (upErr) {
+          console.warn('Supabase Storage avatars upload fallback to local:', upErr.message);
+          return;
+        }
+        const { data: pubData } = supabaseClient.storage.from('avatars').getPublicUrl(path);
+        const publicUrl = `${pubData.publicUrl}?t=${Date.now()}`;
+        await supabaseClient.auth.updateUser({ data: { avatar_url: publicUrl } });
+        localStorage.setItem('omn1_avatar_data', publicUrl);
+        updateLobbyAvatarPreview();
+        showToast('Profile picture saved permanently!');
+      } catch (err) {
+        console.warn('Persistent avatar error:', err);
+      }
+    }
+
+    async function removePersistentAvatar() {
+      localStorage.removeItem('omn1_avatar_data');
+      updateLobbyAvatarPreview();
+      try {
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        if (session?.user) {
+          await supabaseClient.storage.from('avatars').remove([`${session.user.id}/avatar.jpg`]);
+          await supabaseClient.auth.updateUser({ data: { avatar_url: '' } });
+        }
+      } catch {}
+      showToast('Profile picture removed');
+    }
+
+    // Override remove button to also clear persistent cloud avatar
+    document.getElementById('removeAvatarBtn')?.addEventListener('click', (e) => {
+      e.stopImmediatePropagation();
+      removePersistentAvatar();
+    });
+
+    // Load persistent avatar on sign-in
+    const origCheckSessionAvatar = updateLobbyAvatarPreview;
+    document.getElementById('avatarFileInput')?.addEventListener('change', (e) => {
+      const f = e.target.files?.[0];
+      if (f) uploadPersistentAvatar(f);
+    });
+
+    // =========================================================
+    // CHAT RECORDING BUTTON & VOICE/VIDEO CALLS
+    // =========================================================
+    document.getElementById('chatRecordBtn')?.addEventListener('click', () => {
+      toggleRecording();
+      const btn = document.getElementById('chatRecordBtn');
+      if (btn) {
+        btn.classList.toggle('recording', isRecording);
+        btn.innerHTML = isRecording ? '<span class="rec-dot"></span> Stop Rec' : '⏺ Rec';
+      }
+    });
+
+    document.getElementById('chatVoiceCallBtn')?.addEventListener('click', async () => {
+      const thread = getActiveThread();
+      const slug = generateRoomSlug(`voice-${thread?.name || 'call'}`);
+      camEnabled = false;
+      micEnabled = true;
+      await joinRoom(slug);
+      showToast('Voice call started (camera off)');
+    });
+
+    // =========================================================
+    // ADD REGISTERED USER BY EMAIL IN CHATS
+    // =========================================================
+    document.getElementById('addUserEmailBtn')?.addEventListener('click', async () => {
+      const email = prompt('Enter the registered user email address:')?.trim().toLowerCase();
+      if (!email || !email.includes('@')) return showToast('Enter a valid email address');
+
+      try {
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        let displayName = email.split('@')[0];
+        if (session?.access_token) {
+          const res = await fetch(`/api/meetings?action=lookup_user&email=${encodeURIComponent(email)}`, {
+            headers: { Authorization: `Bearer ${session.access_token}` },
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.user?.name) displayName = data.user.name;
+          }
+        }
+        const existing = chatState.threads.find((t) => t.email === email);
+        if (existing) {
+          chatState.activeId = existing.id;
+        } else {
+          const newThread = {
+            id: `dm-${Date.now()}`,
+            name: displayName,
+            email,
+            type: 'dm',
+            section: 'Direct Messages',
+            pinnedMessageId: null,
+            unread: 0,
+            external: false,
+            messages: [
+              { id: `sys-${Date.now()}`, sender: 'System', text: `Started chat with ${email}`, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), reactions: {}, file: null, reminder: null },
+            ],
+          };
+          chatState.threads.unshift(newThread);
+          chatState.activeId = newThread.id;
+        }
+        saveChatState();
+        renderChatSidebar();
+        renderActiveChat();
+        showToast(`Added ${email} to Chats`);
+      } catch (err) {
+        showToast(err.message || 'Could not add user');
+      }
+    });
+
+    // =========================================================
+    // CALENDAR HUB (Shared for Inviter & Invitee + 30m Reminders)
+    // =========================================================
+    const CAL_STORAGE_KEY = 'omn1_calendar_meetings_v1';
+    let calendarMeetings = JSON.parse(localStorage.getItem(CAL_STORAGE_KEY) || '[]');
+
+    function saveLocalCalendar() {
+      try { localStorage.setItem(CAL_STORAGE_KEY, JSON.stringify(calendarMeetings)); } catch {}
+    }
+
+    async function loadCalendarMeetings() {
+      const listEl = document.getElementById('calendarEventsList');
+      if (!listEl) return;
+      try {
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        if (session?.access_token) {
+          const res = await fetch('/api/meetings?action=list', {
+            headers: { Authorization: `Bearer ${session.access_token}` },
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data.meetings)) {
+              calendarMeetings = data.meetings;
+              saveLocalCalendar();
+            }
+          }
+        }
+      } catch {}
+      renderCalendarMeetings();
+    }
+
+    function renderCalendarMeetings() {
+      const listEl = document.getElementById('calendarEventsList');
+      if (!listEl) return;
+      listEl.innerHTML = '';
+      if (!calendarMeetings.length) {
+        listEl.innerHTML = '<span class="recent-empty">No scheduled meetings yet. Use the form on the right to schedule one.</span>';
+        return;
+      }
+      const sorted = [...calendarMeetings].sort((a, b) => new Date(a.start_time) - new Date(b.start_time));
+      sorted.forEach((m) => {
+        const card = document.createElement('div');
+        card.className = 'cal-event-card';
+        const dt = new Date(m.start_time);
+        const dateStr = isNaN(dt) ? m.start_time : dt.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        const invitees = Array.isArray(m.invitees) ? m.invitees.join(', ') : (m.invitees || '');
+        const reminderPill = m.reminder_sent
+          ? '<span class="cal-reminder-pill sent">✓ 30m reminder sent</span>'
+          : '<span class="cal-reminder-pill">⏰ Email reminder 30m before</span>';
+
+        card.innerHTML = `
+          <div class="cal-event-top">
+            <div class="cal-event-title">${escapeHtml(m.title || 'Scheduled Meeting')}</div>
+            ${reminderPill}
+          </div>
+          <div class="cal-event-meta">🕒 ${escapeHtml(dateStr)}</div>
+          <div class="cal-event-meta">👤 Host: ${escapeHtml(m.host_email || currentUserName)}${invitees ? ` · Invited: ${escapeHtml(invitees)}` : ''}</div>
+          ${m.description ? `<div class="cal-event-meta">📝 ${escapeHtml(m.description)}</div>` : ''}
+        `;
+
+        const joinBtn = document.createElement('button');
+        joinBtn.type = 'button';
+        joinBtn.className = 'cal-event-link';
+        joinBtn.textContent = `📹 Join Meeting (${m.room_code})`;
+        joinBtn.addEventListener('click', () => joinRoom(m.room_code));
+        card.appendChild(joinBtn);
+        listEl.appendChild(card);
+      });
+    }
+
+    document.getElementById('createCalendarMeetingBtn')?.addEventListener('click', async () => {
+      const title = document.getElementById('calTitleInput')?.value?.trim();
+      const startTime = document.getElementById('calStartInput')?.value;
+      const inviteesRaw = document.getElementById('calInviteesInput')?.value || '';
+      const description = document.getElementById('calDescInput')?.value?.trim() || '';
+
+      if (!title) return showToast('Enter a meeting title');
+      if (!startTime) return showToast('Pick a date and time');
+
+      const invitees = inviteesRaw.split(',').map((e) => e.trim().toLowerCase()).filter((e) => e.includes('@'));
+      const roomCode = generateRoomSlug(title);
+      const isoStart = new Date(startTime).toISOString();
+
+      try {
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        let created = {
+          id: `local-${Date.now()}`,
+          title,
+          description,
+          room_code: roomCode,
+          start_time: isoStart,
+          host_email: session?.user?.email || currentUserName,
+          invitees,
+          reminder_sent: false,
+        };
+
+        if (session?.access_token) {
+          const res = await fetch('/api/meetings', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${session.access_token}`,
+            },
+            body: JSON.stringify({
+              action: 'create',
+              title,
+              description,
+              room_code: roomCode,
+              start_time: isoStart,
+              invitees,
+            }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.meeting) created = data.meeting;
+          }
+        }
+
+        calendarMeetings.push(created);
+        saveLocalCalendar();
+        renderCalendarMeetings();
+
+        document.getElementById('calTitleInput').value = '';
+        document.getElementById('calInviteesInput').value = '';
+        document.getElementById('calDescInput').value = '';
+        showToast('Meeting scheduled! Invites & 30m reminder queued.');
+      } catch (err) {
+        showToast(err.message || 'Could not schedule meeting');
+      }
+    });
+
+    document.getElementById('refreshCalendarBtn')?.addEventListener('click', loadCalendarMeetings);
+
+    // Wire Calendar topbar tab & hide it on Meetings/Chats clicks
+    document.getElementById('navCalendarBtn')?.addEventListener('click', async () => {
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (!session?.user || isGuestMode) return showToast('Sign in to access Calendar');
+      document.getElementById('navCalendarBtn')?.classList.add('active');
+      document.getElementById('navMeetingsBtn')?.classList.remove('active');
+      document.getElementById('navChatsBtn')?.classList.remove('active');
+      document.getElementById('meetingsHubView')?.classList.add('hidden');
+      document.getElementById('chatsHubView')?.classList.add('hidden');
+      document.getElementById('calendarHubView')?.classList.remove('hidden');
+      loadCalendarMeetings();
+    });
+    document.getElementById('navMeetingsBtn')?.addEventListener('click', () => {
+      document.getElementById('navCalendarBtn')?.classList.remove('active');
+      document.getElementById('calendarHubView')?.classList.add('hidden');
+    });
+    document.getElementById('navChatsBtn')?.addEventListener('click', () => {
+      document.getElementById('navCalendarBtn')?.classList.remove('active');
+      document.getElementById('calendarHubView')?.classList.add('hidden');
     });
 
     // Init
