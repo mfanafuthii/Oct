@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
 
 export default async function handler(req, res) {
@@ -89,6 +90,45 @@ export default async function handler(req, res) {
 
       if (error) return res.status(500).json({ error: error.message });
       return res.status(201).json({ meeting: data });
+    }
+
+
+    // 4. Set or clear a server-side 4-digit Meeting PIN (stored as SHA-256 hash)
+    if (action === 'set_pin' && req.method === 'POST') {
+      const { room_code, pin } = body;
+      if (!room_code) return res.status(400).json({ error: 'Missing room_code' });
+      const cleanPin = String(pin || '').replace(/\D/g, '').slice(0, 4);
+      const pinHash = cleanPin.length === 4
+        ? crypto.createHash('sha256').update(cleanPin).digest('hex')
+        : null;
+
+      const { data: existing } = await supabase
+        .from('meetings')
+        .select('id, host_id')
+        .eq('room_code', room_code)
+        .maybeSingle();
+
+      if (existing) {
+        const { error: updErr } = await supabase
+          .from('meetings')
+          .update({ pin_hash: pinHash })
+          .eq('id', existing.id);
+        if (updErr) return res.status(500).json({ error: updErr.message });
+      } else if (pinHash) {
+        const { error: insErr } = await supabase
+          .from('meetings')
+          .insert({
+            title: room_code,
+            room_code,
+            start_time: new Date().toISOString(),
+            host_id: user.id,
+            host_email: (user.email || '').toLowerCase(),
+            invitees: [],
+            pin_hash: pinHash,
+          });
+        if (insErr) return res.status(500).json({ error: insErr.message });
+      }
+      return res.status(200).json({ ok: true, pinEnabled: Boolean(pinHash) });
     }
 
     return res.status(400).json({ error: `Unknown action: ${action}` });

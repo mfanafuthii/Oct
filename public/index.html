@@ -109,24 +109,25 @@
 
     /* ================= AUTH SCREEN (Split-screen OMN1 Teams) ================= */
     #authScreen {
-      min-height: 100vh;
+      width: 100vw;
+      min-height: 100dvh;
       display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 24px;
+      align-items: stretch;
+      justify-content: stretch;
+      padding: 0;
       background: var(--bg);
     }
 
     .auth-shell {
       width: 100%;
-      max-width: 1040px;
+      max-width: 100%;
+      min-height: 100dvh;
       display: grid;
-      grid-template-columns: 1.08fr 0.92fr;
-      border-radius: 20px;
+      grid-template-columns: 1.12fr 0.88fr;
+      border-radius: 0;
       overflow: hidden;
-      border: 1px solid var(--border);
+      border: none;
       background: var(--bg-card);
-      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65);
     }
 
     .auth-left {
@@ -418,10 +419,13 @@
 
     /* ================= LOBBY DASHBOARD (Enhanced OMN1 Teams) ================= */
     #lobbyScreen {
-      min-height: 100vh;
-      padding: 20px 28px 44px;
-      max-width: 1200px;
-      margin: 0 auto;
+      width: 100%;
+      max-width: 100%;
+      min-height: 100dvh;
+      padding: 16px 24px 24px;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
     }
 
     .lobby-topbar {
@@ -672,7 +676,8 @@
     #chatsHubView {
       display: grid;
       grid-template-columns: 320px 1fr;
-      height: calc(100dvh - 104px);
+      flex: 1;
+      height: calc(100dvh - 96px);
       min-height: 560px;
       border-radius: 18px;
       overflow: hidden;
@@ -1174,91 +1179,497 @@
     }
 
 
-    /* ================= OMN1 TEAMS CALENDAR HUB ================= */
+
+    /* ================= TEAMS-STYLE CALENDAR GRID & POPUP ================= */
     #calendarHubView {
-      display: grid;
-      grid-template-columns: 1fr 360px;
-      gap: 16px;
-      min-height: calc(100dvh - 108px);
-    }
-    .cal-panel {
-      background: var(--bg-card);
-      border: 1px solid var(--border-green);
-      border-radius: 18px;
-      padding: 20px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      flex: 1;
+      height: calc(100dvh - 96px);
+      min-height: 580px;
+      background: #0a100e;
+      border: 1px solid rgba(16, 201, 143, 0.22);
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
     }
-    .cal-header-row {
+    .tcal-toolbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      padding: 12px 18px;
+      background: #0c1411;
+      border-bottom: 1px solid var(--border);
       gap: 10px;
       flex-wrap: wrap;
     }
-    .cal-header-row h2 { font-size: 20px; font-weight: 800; }
-    .cal-list {
+    .tcal-toolbar-left, .tcal-toolbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .tcal-month-title {
+      font-size: 16px;
+      font-weight: 800;
+      margin-left: 6px;
+      color: var(--text);
+    }
+    .tcal-view-switch {
+      display: inline-flex;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .tcal-view-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .tcal-view-btn.active {
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    /* Scrollable time grid */
+    .tcal-grid-wrap {
+      flex: 1;
+      overflow: auto;
+      position: relative;
+      background: #080e0c;
+    }
+    .tcal-header-row {
+      display: grid;
+      grid-template-columns: 64px repeat(5, 1fr);
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      background: #0c1411;
+      border-bottom: 1px solid var(--border);
+    }
+    .tcal-header-row.week7 { grid-template-columns: 64px repeat(7, 1fr); }
+    .tcal-header-row.day1 { grid-template-columns: 64px 1fr; }
+    .tcal-day-head {
+      padding: 10px 8px;
+      text-align: center;
+      border-left: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .tcal-day-head.today {
+      background: rgba(16, 201, 143, 0.08);
+      color: var(--green);
+    }
+    .tcal-day-num {
+      display: block;
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--text);
+      margin-top: 2px;
+    }
+    .tcal-day-head.today .tcal-day-num {
+      color: var(--green);
+    }
+
+    .tcal-body-grid {
+      display: grid;
+      grid-template-columns: 64px repeat(5, 1fr);
+      position: relative;
+    }
+    .tcal-body-grid.week7 { grid-template-columns: 64px repeat(7, 1fr); }
+    .tcal-body-grid.day1 { grid-template-columns: 64px 1fr; }
+
+    .tcal-time-col {
+      display: flex;
+      flex-direction: column;
+      background: #09100e;
+    }
+    .tcal-time-label {
+      height: 56px;
+      padding: 4px 8px 0 0;
+      text-align: right;
+      font-size: 10.5px;
+      color: #6d8079;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+      font-variant-numeric: tabular-nums;
+    }
+    .tcal-day-col {
+      position: relative;
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+    }
+    .tcal-slot {
+      height: 56px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+    .tcal-slot:hover {
+      background: rgba(16, 201, 143, 0.07);
+    }
+    .tcal-event-block {
+      position: absolute;
+      left: 4px;
+      right: 4px;
+      background: linear-gradient(135deg, rgba(16, 201, 143, 0.24), rgba(13, 148, 136, 0.2));
+      border: 1px solid var(--border-green);
+      border-left: 3px solid var(--green);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 11.5px;
+      color: var(--text);
+      cursor: pointer;
+      overflow: hidden;
+      z-index: 3;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+    .tcal-event-block:hover {
+      background: linear-gradient(135deg, rgba(16, 201, 143, 0.34), rgba(13, 148, 136, 0.28));
+    }
+    .tcal-event-block strong { display: block; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tcal-event-block span { font-size: 10px; color: #b7cbc4; }
+
+    /* New Meeting Modal (Teams style) */
+    .tcal-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 6, 5, 0.72);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 400;
+      padding: 16px;
+    }
+    .tcal-modal {
+      width: 100%;
+      max-width: 480px;
+      background: #0d1412;
+      border: 1px solid var(--border-green);
+      border-radius: 16px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65);
+    }
+    .tcal-modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+    .tcal-modal-head h3 { font-size: 16px; font-weight: 800; }
+
+    /* Teams-style Meeting Started Popup Toast (bottom-right) */
+    #meetingStartedPopup {
+      position: fixed;
+      right: 20px;
+      bottom: 24px;
+      width: 340px;
+      max-width: calc(100vw - 32px);
+      background: #0e1613;
+      border: 1px solid var(--green);
+      border-left: 4px solid var(--green);
+      border-radius: 14px;
+      padding: 16px;
+      z-index: 500;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
       display: flex;
       flex-direction: column;
       gap: 10px;
-      overflow-y: auto;
-      max-height: 68dvh;
+      animation: slideInPopup 0.25s ease-out;
     }
-    .cal-event-card {
-      background: #0b1310;
+    @keyframes slideInPopup {
+      from { transform: translateY(24px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .msp-title { font-size: 14px; font-weight: 800; color: var(--text); }
+    .msp-sub { font-size: 12px; color: var(--muted); }
+    .msp-actions { display: flex; gap: 8px; }
+
+
+
+    /* ================= v21: STATUS DOTS, TYPING, READ RECEIPTS, VOICE NOTES, POLLS, WHITEBOARD, LOBBY, ATTENDANCE ================= */
+    .status-dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #10c98f;
+      border: 1.5px solid #090f0d;
+      flex-shrink: 0;
+    }
+    .status-dot.busy { background: #ef4444; }
+    .status-dot.away { background: #f59e0b; }
+    .status-dot.offline { background: #64748b; }
+
+    .status-picker {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #0c1210;
       border: 1px solid var(--border);
-      border-left: 3px solid var(--green);
-      border-radius: 12px;
-      padding: 14px 16px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .status-picker select {
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-size: 11.5px;
+      font-weight: 600;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .typing-indicator {
+      padding: 4px 20px 6px;
+      font-size: 11.5px;
+      color: var(--green);
+      font-style: italic;
+      min-height: 20px;
+    }
+
+    .read-receipt {
+      font-size: 11px;
+      color: #6d8079;
+      margin-left: 6px;
+    }
+    .read-receipt.read { color: var(--green); }
+
+    .msg-edited-tag {
+      font-size: 10px;
+      color: #7b8e87;
+      font-style: italic;
+      margin-left: 6px;
+    }
+
+    .voice-note-player {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .voice-note-player audio {
+      height: 32px;
+      max-width: 220px;
+    }
+
+    /* Meeting Modals (Polls, Whiteboard, Waiting Room, Attendance) */
+    .omn1-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 6, 5, 0.72);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 420;
+      padding: 16px;
+    }
+    .omn1-modal {
+      width: 100%;
+      max-width: 520px;
+      background: #0d1412;
+      border: 1px solid var(--border-green);
+      border-radius: 16px;
+      padding: 20px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 12px;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65);
     }
-    .cal-event-top {
+    .omn1-modal.wide { max-width: 820px; }
+    .omn1-modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+    .omn1-modal-head h3 { font-size: 16px; font-weight: 800; }
+
+    /* Polls */
+    .poll-card {
+      background: #121a17;
+      border: 1px solid var(--border-green);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .poll-option-btn {
+      width: 100%;
+      text-align: left;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      color: var(--text);
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: all 0.14s ease;
+    }
+    .poll-option-btn:hover { border-color: var(--green); background: var(--green-soft); }
+    .poll-option-btn.voted { border-color: var(--green); background: rgba(16, 201, 143, 0.2); color: var(--green); font-weight: 600; }
+
+    /* Whiteboard */
+    .wb-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .wb-canvas-wrap {
+      background: #f8fafc;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border-green);
+    }
+    #whiteboardCanvas {
+      width: 100%;
+      height: 400px;
+      display: block;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    /* Waiting room banner for Host */
+    #waitingRoomBanner {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 260;
+      background: #0e1613;
+      border: 1px solid var(--amber);
+      border-left: 4px solid var(--amber);
+      border-radius: 12px;
+      padding: 12px 14px;
+      min-width: 280px;
+      box-shadow: 0 14px 36px rgba(0,0,0,0.6);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .wr-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+    }
+
+
+    /* ================= v22: BREAKOUT ROOMS, LIVE CC, ANNOTATIONS, PIN, FEEDBACK & PRO POLISH ================= */
+    #liveCaptionsBar {
+      position: fixed;
+      left: 50%;
+      bottom: 92px;
+      transform: translateX(-50%);
+      max-width: min(820px, 92vw);
+      padding: 10px 18px;
+      border-radius: 12px;
+      background: rgba(6, 12, 10, 0.88);
+      border: 1px solid rgba(16, 201, 143, 0.35);
+      backdrop-filter: blur(10px);
+      color: #f3f7f5;
+      font-size: 14.5px;
+      line-height: 1.45;
+      text-align: center;
+      z-index: 45;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+      pointer-events: none;
+    }
+    #liveCaptionsBar .cc-speaker {
+      color: var(--green);
+      font-weight: 700;
+      margin-right: 6px;
+    }
+
+    /* Screen-share annotation canvas overlay */
+    .video-tile.screen-share { position: relative; }
+    #screenAnnotateCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 4;
+      cursor: crosshair;
+      touch-action: none;
+    }
+    #screenAnnotateCanvas.disabled {
+      pointer-events: none;
+    }
+
+    /* Star rating in post-meeting feedback */
+    .star-row {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin: 6px 0;
+    }
+    .star-btn {
+      background: #121a17;
+      border: 1px solid var(--border);
+      color: #64748b;
+      font-size: 26px;
+      width: 46px;
+      height: 46px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .star-btn:hover, .star-btn.active {
+      color: #f59e0b;
+      border-color: rgba(245, 158, 11, 0.5);
+      background: rgba(245, 158, 11, 0.12);
+      transform: translateY(-1px);
+    }
+
+    /* Breakout room grid */
+    .breakout-card {
+      background: #111916;
+      border: 1px solid var(--border-green);
+      border-radius: 12px;
+      padding: 12px 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
     }
-    .cal-event-title { font-size: 14.5px; font-weight: 700; color: var(--text); }
-    .cal-event-meta { font-size: 12px; color: var(--muted); }
-    .cal-event-link {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      margin-top: 4px;
-      padding: 7px 12px;
-      border-radius: 8px;
-      background: var(--green-soft);
-      border: 1px solid var(--border-green);
-      color: var(--green);
-      font-size: 12px;
-      font-weight: 700;
-      text-decoration: none;
-      cursor: pointer;
-      width: fit-content;
+    .breakout-card strong { font-size: 13.5px; color: var(--text); display: block; }
+    .breakout-card span { font-size: 11.5px; color: var(--muted); }
+
+    /* Final Professional Polish: Subtle Emerald Glow & Smooth Transitions */
+    .dash-card, .recent-card, .stat-card {
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
     }
-    .cal-event-link:hover { background: rgba(16, 201, 143, 0.24); }
-    .cal-form-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; display: block; font-weight: 600; }
-    .cal-reminder-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      font-size: 10.5px;
-      font-weight: 700;
-      padding: 2px 7px;
-      border-radius: 999px;
-      background: rgba(16, 201, 143, 0.14);
-      color: var(--green);
-      width: fit-content;
+    .dash-card:hover, .stat-card:hover {
+      border-color: rgba(16, 201, 143, 0.32);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+      transform: translateY(-1px);
     }
-    .cal-reminder-pill.sent {
-      background: rgba(245, 158, 11, 0.16);
-      color: var(--amber);
+    .meeting-controls-bar {
+      box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.45);
     }
-    @media (max-width: 900px) {
-      #calendarHubView { grid-template-columns: 1fr; }
+    .ctrl-btn:active {
+      transform: scale(0.96);
     }
 
     /* ================= MEETING SCREEN ================= */
@@ -2069,6 +2480,14 @@
         </div>
       </div>
       <div class="lobby-user-bar">
+        <div class="status-picker" title="Your availability status">
+          <span class="status-dot" id="myStatusDot"></span>
+          <select id="myStatusSelect">
+            <option value="available">Available</option>
+            <option value="busy">In a meeting</option>
+            <option value="away">Away</option>
+          </select>
+        </div>
         <div class="topbar-avatar" id="topbarAvatar">?</div>
         <span id="userGreeting">Signed in</span>
         <button type="button" class="ctrl-btn logout-btn" id="lobbyLogoutBtn">Log out</button>
@@ -2186,7 +2605,7 @@
         <div class="chat-sidebar-head">
           <h3>Chats</h3>
           <div style="display:flex;gap:4px;">
-            <button type="button" class="ctrl-btn" id="addUserEmailBtn" title="Add registered user by email">@ Email</button>
+            <button type="button" class="ctrl-btn" id="addUserEmailBtn" title="Add a registered user to chat">+ Add User</button>
             <button type="button" class="ctrl-btn" id="newChatBtn" title="New DM or group chat">+ New</button>
             <button type="button" class="ctrl-btn" id="markAllReadBtn" title="Shortcut: Shift+Esc">✓ Read</button>
           </div>
@@ -2243,12 +2662,14 @@
           </div>
         </div>
 
+        <div id="chatTypingIndicator" class="typing-indicator"></div>
         <!-- Composer -->
         <div class="hub-composer">
           <div class="hub-composer-row">
             <label class="ctrl-btn" for="chatFileAttachInput" title="Attach file or photo" style="cursor:pointer;">📎</label>
             <input id="chatFileAttachInput" type="file" class="hidden" />
             <textarea id="hubChatInput" rows="1" placeholder="Type a message, :smile:, or @everyone..."></textarea>
+            <button type="button" class="ctrl-btn" id="chatVoiceNoteBtn" title="Record & send a voice note" style="padding:8px 10px;">🎙️</button>
             <button type="button" class="btn-green" id="hubSendBtn" style="width:auto;padding:10px 18px;">Send</button>
           </div>
           <div class="hub-composer-meta">
@@ -2262,47 +2683,75 @@
       </section>
     </div>
 
-    <!-- ================= CALENDAR HUB VIEW (Shared Inviter/Invitee Meetings + 30m Email Reminders) ================= -->
+    <!-- ================= TEAMS-STYLE CALENDAR HUB ================= -->
     <div id="calendarHubView" class="hidden">
-      <section class="cal-panel">
-        <div class="cal-header-row">
-          <div>
-            <h2>📅 Team Calendar</h2>
-            <p style="font-size:12.5px;color:var(--muted);margin-top:2px;">
-              Meetings appear for both the organizer and invited attendees. Click any meeting link to jump straight into the video conference.
-            </p>
+      <div class="tcal-toolbar">
+        <div class="tcal-toolbar-left">
+          <button type="button" class="ctrl-btn" id="tcalTodayBtn">Today</button>
+          <button type="button" class="ctrl-btn" id="tcalPrevBtn" title="Previous">‹</button>
+          <button type="button" class="ctrl-btn" id="tcalNextBtn" title="Next">›</button>
+          <span class="tcal-month-title" id="tcalMonthTitle">Calendar</span>
+        </div>
+        <div class="tcal-toolbar-right">
+          <div class="tcal-view-switch">
+            <button type="button" class="tcal-view-btn" data-view="day">Day</button>
+            <button type="button" class="tcal-view-btn active" data-view="workweek">Work week</button>
+            <button type="button" class="tcal-view-btn" data-view="week">Week</button>
           </div>
           <button type="button" class="ctrl-btn" id="refreshCalendarBtn">↻ Refresh</button>
+          <button type="button" class="btn-green" id="openNewMeetingModalBtn" style="width:auto;padding:8px 14px;font-size:12.5px;">+ New meeting</button>
         </div>
-        <div id="calendarEventsList" class="cal-list">
-          <span class="recent-empty">No scheduled meetings yet. Use the form to schedule one.</span>
-        </div>
-      </section>
+      </div>
 
-      <aside class="cal-panel">
-        <h3 style="font-size:16px;font-weight:800;">Schedule a Meeting</h3>
+      <div class="tcal-grid-wrap" id="tcalGridWrap">
+        <div class="tcal-header-row" id="tcalHeaderRow"></div>
+        <div class="tcal-body-grid" id="tcalBodyGrid"></div>
+      </div>
+    </div>
+
+    <!-- Teams-Style New Meeting Modal -->
+    <div id="newMeetingModal" class="tcal-modal-backdrop hidden">
+      <div class="tcal-modal">
+        <div class="tcal-modal-head">
+          <h3>📅 New meeting</h3>
+          <button type="button" class="ctrl-btn" id="closeNewMeetingModalBtn" style="padding:4px 8px;">✕</button>
+        </div>
         <div>
-          <label class="cal-form-label" for="calTitleInput">Meeting Title</label>
-          <input id="calTitleInput" class="auth-input" type="text" placeholder="e.g. Sprint Planning" />
+          <label class="cal-form-label" for="calTitleInput">Add title</label>
+          <input id="calTitleInput" class="auth-input" type="text" placeholder="e.g. Weekly Team Sync" />
         </div>
         <div>
           <label class="cal-form-label" for="calStartInput">Date &amp; Time</label>
           <input id="calStartInput" class="auth-input" type="datetime-local" />
         </div>
         <div>
-          <label class="cal-form-label" for="calInviteesInput">Invite by Email (comma-separated)</label>
+          <label class="cal-form-label" for="calInviteesInput">Invite attendees (comma-separated emails)</label>
           <input id="calInviteesInput" class="auth-input" type="text" placeholder="alice@omn1.co.za, bob@omn1.co.za" />
         </div>
         <div>
-          <label class="cal-form-label" for="calDescInput">Agenda / Notes (optional)</label>
-          <textarea id="calDescInput" class="auth-input" rows="3" placeholder="Topics to cover..."></textarea>
+          <label class="cal-form-label" for="calDescInput">Type details for this new meeting</label>
+          <textarea id="calDescInput" class="auth-input" rows="2" placeholder="Agenda or notes..."></textarea>
         </div>
-        <div style="font-size:11.5px;color:var(--muted);line-height:1.45;">
-          📧 An automatic reminder email is queued for <strong>30 minutes before</strong> the meeting starts.
+        <div style="font-size:11px;color:var(--muted);">
+          📧 Includes a clickable OMN1 Teams video link + automatic 30-min email reminder &amp; live meeting popup.
         </div>
-        <button type="button" class="btn-green" id="createCalendarMeetingBtn">Schedule &amp; Send Invites</button>
-      </aside>
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          <button type="button" class="ctrl-btn" id="cancelNewMeetingModalBtn">Cancel</button>
+          <button type="button" class="btn-green" id="createCalendarMeetingBtn" style="width:auto;padding:9px 18px;">Save &amp; Send</button>
+        </div>
+      </div>
     </div>
+
+    <!-- Teams-Style "Meeting Started" Reminder Popup -->
+    <div id="meetingStartedPopup" class="hidden">
+      <div class="msp-title" id="mspTitle">Meeting started</div>
+      <div class="msp-sub" id="mspSub">Your scheduled meeting is starting now.</div>
+      <div class="msp-actions">
+        <button type="button" class="btn-green" id="mspJoinBtn" style="padding:8px 14px;font-size:12.5px;">Join now</button>
+        <button type="button" class="ctrl-btn" id="mspDismissBtn">Dismiss</button>
+      </div>
+    </div>
+
   </div><!-- /#lobbyScreen -->
 
   <!-- ================= MEETING SCREEN ================= -->
@@ -2360,6 +2809,96 @@
     <!-- Hidden file input for custom virtual background upload -->
     <input type="file" id="bgFileInput" accept="image/*" class="hidden" />
 
+
+    <!-- Waiting Room Host Approval Banner -->
+    <div id="waitingRoomBanner" class="hidden">
+      <div style="font-size:12px;font-weight:800;color:var(--amber);">🚪 Waiting Room</div>
+      <div id="waitingRoomList" style="display:flex;flex-direction:column;gap:6px;"></div>
+    </div>
+
+    <!-- Live Polls Modal -->
+    <div id="pollsModal" class="omn1-modal-backdrop hidden">
+      <div class="omn1-modal">
+        <div class="omn1-modal-head">
+          <h3>📊 Live Polls</h3>
+          <button type="button" class="ctrl-btn" id="closePollsModalBtn" style="padding:4px 8px;">✕</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <input id="pollQuestionInput" class="auth-input" type="text" placeholder="Ask a question (e.g. When should we meet next?)" />
+          <input id="pollOptionsInput" class="auth-input" type="text" placeholder="Options separated by commas (e.g. Mon 10am, Tue 2pm, Wed 9am)" />
+          <button type="button" class="btn-green" id="createPollBtn">Launch Poll</button>
+        </div>
+        <div id="pollsList" style="display:flex;flex-direction:column;gap:10px;max-height:260px;overflow-y:auto;"></div>
+      </div>
+    </div>
+
+    <!-- Shared Whiteboard Modal -->
+    <div id="whiteboardModal" class="omn1-modal-backdrop hidden">
+      <div class="omn1-modal wide">
+        <div class="omn1-modal-head">
+          <h3>✏️ Shared Whiteboard</h3>
+          <button type="button" class="ctrl-btn" id="closeWhiteboardBtn" style="padding:4px 8px;">✕</button>
+        </div>
+        <div class="wb-toolbar">
+          <label style="font-size:12px;color:var(--muted);">Color: <input type="color" id="wbColorInput" value="#10c98f" /></label>
+          <label style="font-size:12px;color:var(--muted);">Size: <input type="range" id="wbSizeInput" min="1" max="16" value="4" /></label>
+          <button type="button" class="ctrl-btn" id="wbClearBtn">🗑️ Clear Board</button>
+          <button type="button" class="ctrl-btn" id="wbDownloadBtn">⬇ Save PNG</button>
+        </div>
+        <div class="wb-canvas-wrap">
+          <canvas id="whiteboardCanvas" width="780" height="400"></canvas>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- Live Subtitles / Captions (CC) Overlay -->
+    <div id="liveCaptionsBar" class="hidden">
+      <span class="cc-speaker" id="ccSpeaker">Captions:</span>
+      <span id="ccText">Listening for speech...</span>
+    </div>
+
+    <!-- Breakout Rooms Modal -->
+    <div id="breakoutModal" class="omn1-modal-backdrop hidden">
+      <div class="omn1-modal">
+        <div class="omn1-modal-head">
+          <h3>🧩 Breakout Rooms</h3>
+          <button type="button" class="ctrl-btn" id="closeBreakoutModalBtn" style="padding:4px 8px;">✕</button>
+        </div>
+        <p style="font-size:12.5px;color:var(--muted);">
+          Split participants into smaller side rooms and pull everyone back into the main meeting anytime.
+        </p>
+        <div style="display:flex;gap:8px;">
+          <input id="breakoutCountInput" class="auth-input" type="number" min="2" max="10" value="2" style="width:90px;" />
+          <button type="button" class="btn-green" id="createBreakoutBtn">Create Breakout Rooms</button>
+        </div>
+        <div id="breakoutList" style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;"></div>
+        <button type="button" class="ctrl-btn danger hidden" id="closeAllBreakoutsBtn">Pull Everyone Back to Main Room</button>
+      </div>
+    </div>
+
+    <!-- Post-Meeting Feedback Modal -->
+    <div id="feedbackModal" class="omn1-modal-backdrop hidden">
+      <div class="omn1-modal" style="text-align:center;">
+        <div class="omn1-modal-head" style="justify-content:center;">
+          <h3>How was your call quality?</h3>
+        </div>
+        <p style="font-size:12.5px;color:var(--muted);">Rate your audio &amp; video experience to help us improve OMN1 Teams.</p>
+        <div class="star-row" id="feedbackStars">
+          <button type="button" class="star-btn" data-star="1">★</button>
+          <button type="button" class="star-btn" data-star="2">★</button>
+          <button type="button" class="star-btn" data-star="3">★</button>
+          <button type="button" class="star-btn" data-star="4">★</button>
+          <button type="button" class="star-btn" data-star="5">★</button>
+        </div>
+        <textarea id="feedbackCommentInput" class="auth-input" rows="2" placeholder="Optional feedback (e.g. clear audio, slight lag)..."></textarea>
+        <div style="display:flex;gap:8px;justify-content:center;">
+          <button type="button" class="ctrl-btn" id="skipFeedbackBtn">Skip</button>
+          <button type="button" class="btn-green" id="submitFeedbackBtn" style="width:auto;padding:10px 22px;">Submit Feedback</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Organized 3-zone meeting toolbar -->
     <div class="meeting-controls-bar" id="meetingControls">
       <div class="controls-left">
@@ -2403,8 +2942,15 @@
         </div>
 
         <button type="button" class="ctrl-btn" id="raiseHandBtn" title="Shortcut: H">✋ Hand</button>
+        <button type="button" class="ctrl-btn active" id="toggleNoiseCancelBtn" title="Background noise cancellation (ON)">🎧 NC</button>
+        <button type="button" class="ctrl-btn" id="openPollsBtn" title="Live meeting polls">📊 Polls</button>
+        <button type="button" class="ctrl-btn" id="openWhiteboardBtn" title="Shared whiteboard">✏️ Board</button>
+        <button type="button" class="ctrl-btn" id="openBreakoutBtn" title="Breakout rooms">🧩 Rooms</button>
+        <button type="button" class="ctrl-btn" id="toggleCaptionsBtn" title="Live subtitles / closed captions">CC</button>
+        <button type="button" class="ctrl-btn" id="toggleAnnotateBtn" title="Draw on shared screen">🖍️ Annotate</button>
         <button type="button" class="ctrl-btn" id="toggleRecordBtn" title="Record meeting locally">⏺ Rec</button>
         <button type="button" class="ctrl-btn" id="toggleTranscribeBtn" title="Live AI transcription">📝 Transcribe</button>
+        <button type="button" class="ctrl-btn" id="exportAttendanceBtn" title="Download attendance list CSV">📋 Attend</button>
         <button type="button" class="ctrl-btn danger" id="leaveMeetingBtn">Leave</button>
       </div>
 
@@ -2415,6 +2961,8 @@
           <span class="badge-dot" id="chatBadge">0</span>
         </button>
         <button type="button" class="ctrl-btn" id="muteAllBtn" title="Mute everyone">🔇 Mute All</button>
+        <button type="button" class="ctrl-btn" id="setMeetingPinBtn" title="Set a 4-digit meeting PIN">🔑 PIN</button>
+        <button type="button" class="ctrl-btn" id="waitingRoomToggleBtn" title="Require host approval to join">🚪 Lobby</button>
         <button type="button" class="ctrl-btn" id="lockRoomBtn" title="Lock/unlock room">🔒 Lock</button>
         <button type="button" class="ctrl-btn logout-btn" id="logoutBtn" title="Sign out">Log out</button>
       </div>
@@ -2426,8 +2974,8 @@
     // 0. SUPABASE CONFIG — Replace with your project values
     // =========================================================
     const SUPABASE_URL = 'https://avuhmkrvoewduyzcrdey.supabase.co';
-    const SUPABASE_ANON_KEY = 'sb_publishable_Xzk0Y9o9p_J1lOkYApm-Ww_11CtMsmZ';
-    const supabaseClient = window.supabase.createClient('https://avuhmkrvoewduyzcrdey.supabase.co', 'sb_publishable_Xzk0Y9o9p_J1lOkYApm-Ww_11CtMsmZ');
+    const SUPABASE_ANON_KEY = 'https://avuhmkrvoewduyzcrdey.supabase.co';
+    const supabaseClient = window.supabase.createClient('https://avuhmkrvoewduyzcrdey.supabase.co', 'https://avuhmkrvoewduyzcrdey.supabase.co');
     window.supabaseClient = supabaseClient;
 
     let room = null;
@@ -2450,7 +2998,6 @@
     let mediaRecorder = null;
     let recordedChunks = [];
     let isRecording = false;
-    let speechRecognition = null;
     let isTranscribing = false;
     let transcriptEntries = [];
 
@@ -3123,6 +3670,7 @@
               text,
             };
             addTranscriptEntry(entry);
+            showCaptionLine(entry.speaker, entry.text);
             sendDataPayload({ type: 'transcript', entry });
           }
         };
@@ -3676,12 +4224,14 @@
           getOrCreateTile(p.identity, p.name || 'Guest', false);
           refreshParticipantsList();
           sendDataPayload({ type: 'profile', avatarUrl: getMyAvatarData(), name: currentUserName });
+          logAttendanceJoin(p.identity, p.name || p.identity);
           showToast(`${p.name || 'Someone'} joined`);
         });
         room.on(RoomEvent.ParticipantDisconnected, (p) => {
           document.getElementById(`tile-${p.identity}`)?.remove();
           document.getElementById(`tile-screen-${p.identity}`)?.remove();
           updateScreenShareLayout();
+          logAttendanceLeave(p.identity);
           raisedHands.delete(p.identity);
           refreshParticipantsList();
         });
@@ -3707,6 +4257,29 @@
               sendDataPayload({ type: 'profile', avatarUrl: getMyAvatarData(), name: currentUserName });
             } else if (msg.type === 'transcript' && msg.entry) {
               addTranscriptEntry(msg.entry);
+              showCaptionLine(msg.entry.speaker, msg.entry.text);
+            } else if (msg.type === 'breakout_open' && Array.isArray(msg.rooms)) {
+              mainMeetingRoomName = msg.mainRoom || currentRoomName;
+              activeBreakouts = msg.rooms;
+              renderBreakouts();
+              showToast('Host opened Breakout Rooms! Click 🧩 Rooms to join.');
+            } else if (msg.type === 'breakout_close' && msg.mainRoom) {
+              activeBreakouts = [];
+              renderBreakouts();
+              if (currentRoomName !== msg.mainRoom) joinRoom(msg.mainRoom);
+            } else if (msg.type === 'ann_draw') {
+              drawAnnLine(msg.from, msg.to, msg.color, msg.size);
+            } else if (msg.type === 'poll_create' && msg.poll) {
+              meetingPolls.unshift(msg.poll);
+              renderPolls();
+              showToast(`New poll: ${msg.poll.question}`);
+            } else if (msg.type === 'poll_vote') {
+              const p = meetingPolls.find((x) => x.id === msg.pollId);
+              if (p && p.options[msg.optionIndex]) { p.options[msg.optionIndex].votes++; renderPolls(); }
+            } else if (msg.type === 'wb_draw') {
+              drawWbLine(msg.from, msg.to, msg.color, msg.size);
+            } else if (msg.type === 'wb_clear' && wbCtx) {
+              wbCtx.clearRect(0, 0, wbCanvas.width, wbCanvas.height);
             }
           } catch {}
         });
@@ -3861,12 +4434,14 @@
           getOrCreateTile(p.identity, p.name || 'Guest', false);
           refreshParticipantsList();
           sendDataPayload({ type: 'profile', avatarUrl: getMyAvatarData(), name: guestName });
+          logAttendanceJoin(p.identity, p.name || p.identity);
           showToast(`${p.name || 'Someone'} joined`);
         });
         room.on(RoomEvent.ParticipantDisconnected, (p) => {
           document.getElementById(`tile-${p.identity}`)?.remove();
           document.getElementById(`tile-screen-${p.identity}`)?.remove();
           updateScreenShareLayout();
+          logAttendanceLeave(p.identity);
           raisedHands.delete(p.identity);
           refreshParticipantsList();
         });
@@ -4029,6 +4604,7 @@
       } else {
         renderSavedTranscripts();
         showScreen('lobbyScreen');
+        document.getElementById('feedbackModal')?.classList.remove('hidden');
       }
       showToast('Left meeting');
     });
@@ -4238,7 +4814,7 @@
           const last = t.messages[t.messages.length - 1];
           const hasDraft = Boolean(chatState.drafts?.[t.id]?.trim());
           row.innerHTML = `
-            <div class="thread-avatar${t.type !== 'dm' ? ' group' : ''}">${escapeHtml(getInitials(t.name))}</div>
+            <div class="thread-avatar${t.type !== 'dm' ? ' group' : ''}" style="position:relative;">${escapeHtml(getInitials(t.name))}<span class="status-dot ${t.status || 'available'}" style="position:absolute;right:-1px;bottom:-1px;"></span></div>
             <div class="thread-meta">
               <div class="thread-title-row">
                 <span class="thread-name">${escapeHtml(t.name)}${t.external ? '<span class="ext-badge">Guest</span>' : ''}</span>
@@ -4254,6 +4830,7 @@
             saveChatState();
             renderChatSidebar();
             renderActiveChat();
+            loadMessagesForThread(t);
           });
           list.appendChild(row);
         });
@@ -4314,7 +4891,9 @@
 
           const senderRow = document.createElement('div');
           senderRow.className = 'hub-msg-sender';
-          senderRow.innerHTML = `<strong>${escapeHtml(m.sender)}</strong><span>${escapeHtml(m.time)}</span>${m.reminder ? `<span class="ext-badge">⏰ ${escapeHtml(m.reminder)}</span>` : ''}`;
+          const receiptHtml = isSelf ? `<span class="read-receipt${m.read ? ' read' : ''}" title="${m.read ? 'Read' : 'Sent'}">${m.read ? '✓✓' : '✓'}</span>` : '';
+          const editedHtml = m.edited ? '<span class="msg-edited-tag">(edited)</span>' : '';
+          senderRow.innerHTML = `<strong>${escapeHtml(m.sender)}</strong><span>${escapeHtml(m.time)}</span>${editedHtml}${receiptHtml}${m.reminder ? `<span class="ext-badge">⏰ ${escapeHtml(m.reminder)}</span>` : ''}`;
           wrap.appendChild(senderRow);
 
           const bubble = document.createElement('div');
@@ -4325,6 +4904,9 @@
             fBox.style.marginTop = '6px';
             if (m.file.isImage) {
               fBox.innerHTML = `<img src="${m.file.dataUrl}" alt="${escapeHtml(m.file.name)}" style="max-width:220px;border-radius:8px;display:block;" />`;
+            } else if (m.file.isAudio) {
+              fBox.className = 'voice-note-player';
+              fBox.innerHTML = `<audio controls src="${m.file.dataUrl}"></audio>`;
             } else {
               fBox.innerHTML = `<a href="${m.file.dataUrl}" download="${escapeHtml(m.file.name)}" style="color:var(--green);font-size:12px;">📎 ${escapeHtml(m.file.name)}</a>`;
             }
@@ -4419,6 +5001,38 @@
           aiBtn.addEventListener('click', () => askGeminiAboutChat(m.text));
           acts.appendChild(aiBtn);
 
+          if (isSelf) {
+            const editBtn = document.createElement('button');
+            editBtn.type = 'button';
+            editBtn.className = 'msg-act-btn';
+            editBtn.textContent = '✏️ Edit';
+            editBtn.addEventListener('click', () => {
+              const updated = prompt('Edit your message:', m.text);
+              if (updated !== null && updated.trim()) {
+                m.text = applyEmojiShortcodes(updated.trim());
+                m.edited = true;
+                saveChatState();
+                renderActiveChat();
+                showToast('Message edited');
+              }
+            });
+            acts.appendChild(editBtn);
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'msg-act-btn';
+            delBtn.textContent = '🗑️ Delete';
+            delBtn.addEventListener('click', () => {
+              if (!confirm('Delete this message?')) return;
+              thread.messages = thread.messages.filter((x) => x.id !== m.id);
+              saveChatState();
+              renderChatSidebar();
+              renderActiveChat();
+              showToast('Message deleted');
+            });
+            acts.appendChild(delBtn);
+          }
+
           wrap.appendChild(acts);
           msgArea.appendChild(wrap);
         });
@@ -4498,7 +5112,120 @@
       }
     }
 
-    function sendHubMessage(filePayload = null) {
+    let chatRealtimeChannel = null;
+
+    function subscribeToChatRealtime() {
+      if (chatRealtimeChannel || !supabaseClient) return;
+      chatRealtimeChannel = supabaseClient
+        .channel('omn1-chat-messages')
+        .on(
+          'postgres_changes',
+          { event: 'INSERT', schema: 'public', table: 'chat_messages' },
+          (payload) => {
+            const row = payload.new;
+            if (!row) return;
+            const thread = chatState.threads.find((t) => t.id === row.thread_id);
+            if (!thread) {
+              // New incoming DM thread from another user — reload threads
+              loadChatThreadsFromSupabase();
+              return;
+            }
+            if (thread.messages.some((m) => m.id === row.id)) return;
+            const timeStr = row.created_at
+              ? new Date(row.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+              : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            thread.messages.push({
+              id: row.id,
+              sender: row.sender_name || row.sender_email || 'Member',
+              sender_email: row.sender_email || '',
+              text: row.text || '',
+              time: timeStr,
+              reactions: row.reactions || {},
+              file: row.file_data || null,
+              reminder: null,
+            });
+            if (thread.id !== chatState.activeId) {
+              thread.unread = (thread.unread || 0) + 1;
+            }
+            saveChatState();
+            renderChatSidebar();
+            if (thread.id === chatState.activeId) renderActiveChat();
+          }
+        )
+        .subscribe();
+    }
+
+    async function loadChatThreadsFromSupabase() {
+      try {
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        if (!session?.access_token) return;
+        const res = await fetch('/api/chats?action=list_threads', {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (Array.isArray(data.threads) && data.threads.length > 0) {
+          const myEmail = (session.user.email || '').toLowerCase();
+          data.threads.forEach((remote) => {
+            const existing = chatState.threads.find((t) => t.id === remote.id);
+            const otherEmail = (remote.members || []).find((e) => e.toLowerCase() !== myEmail) || remote.name;
+            const displayName = remote.name || otherEmail.split('@')[0];
+            if (!existing) {
+              chatState.threads.unshift({
+                id: remote.id,
+                name: displayName,
+                email: otherEmail,
+                type: remote.type || 'dm',
+                section: remote.type === 'group' ? 'Pinned' : 'Direct Messages',
+                pinnedMessageId: remote.pinned_message_id || null,
+                unread: 0,
+                external: false,
+                isCloud: true,
+                messages: [],
+              });
+            }
+          });
+          saveChatState();
+          renderChatSidebar();
+        }
+        subscribeToChatRealtime();
+      } catch (err) {
+        console.warn('loadChatThreadsFromSupabase warning:', err);
+      }
+    }
+
+    async function loadMessagesForThread(thread) {
+      if (!thread || !thread.isCloud) return;
+      try {
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        if (!session?.access_token) return;
+        const res = await fetch(`/api/chats?action=list_messages&thread_id=${encodeURIComponent(thread.id)}`, {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (Array.isArray(data.messages)) {
+          thread.messages = data.messages.map((row) => ({
+            id: row.id,
+            sender: row.sender_name || row.sender_email || 'Member',
+            sender_email: row.sender_email || '',
+            text: row.text || '',
+            time: row.created_at
+              ? new Date(row.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+              : '',
+            reactions: row.reactions || {},
+            file: row.file_data || null,
+            reminder: null,
+          }));
+          saveChatState();
+          renderActiveChat();
+        }
+      } catch (err) {
+        console.warn('loadMessagesForThread warning:', err);
+      }
+    }
+
+    async function sendHubMessage(filePayload = null) {
       const thread = getActiveThread();
       const input = document.getElementById('hubChatInput');
       if (!thread || !input) return;
@@ -4507,7 +5234,7 @@
 
       const text = applyEmojiShortcodes(raw || (filePayload ? `Shared ${filePayload.name}` : ''));
       const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      thread.messages.push({
+      const localMsg = {
         id: `msg-${Date.now()}`,
         sender: 'You',
         text,
@@ -4515,20 +5242,56 @@
         reactions: {},
         file: filePayload,
         reminder: null,
-      });
+      };
+
+      thread.messages.push(localMsg);
       input.value = '';
       delete chatState.drafts[thread.id];
       saveChatState();
       renderChatSidebar();
       renderActiveChat();
+
+      // Send through Supabase backend so the other user actually receives it!
+      if (thread.isCloud) {
+        try {
+          const { data: { session } } = await supabaseClient.auth.getSession();
+          if (session?.access_token) {
+            const res = await fetch('/api/chats', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${session.access_token}`,
+              },
+              body: JSON.stringify({
+                action: 'send_message',
+                thread_id: thread.id,
+                text,
+                file_data: filePayload,
+              }),
+            });
+            const data = await res.json();
+            if (res.ok && data.message) {
+              localMsg.id = data.message.id;
+              saveChatState();
+            } else {
+              showToast(data.error || 'Message saved locally only');
+            }
+          }
+        } catch (err) {
+          console.warn('Cloud message send failed:', err);
+          showToast('Could not deliver message to server');
+        }
+      }
     }
 
     // Wire up Chat Hub navigation & controls
     document.getElementById('navMeetingsBtn')?.addEventListener('click', () => {
       document.getElementById('navMeetingsBtn')?.classList.add('active');
       document.getElementById('navChatsBtn')?.classList.remove('active');
+      document.getElementById('navCalendarBtn')?.classList.remove('active');
       document.getElementById('meetingsHubView')?.classList.remove('hidden');
       document.getElementById('chatsHubView')?.classList.add('hidden');
+      document.getElementById('calendarHubView')?.classList.add('hidden');
     });
     document.getElementById('navChatsBtn')?.addEventListener('click', async () => {
       const { data: { session } } = await supabaseClient.auth.getSession();
@@ -4538,10 +5301,13 @@
       }
       document.getElementById('navChatsBtn')?.classList.add('active');
       document.getElementById('navMeetingsBtn')?.classList.remove('active');
+      document.getElementById('navCalendarBtn')?.classList.remove('active');
       document.getElementById('meetingsHubView')?.classList.add('hidden');
+      document.getElementById('calendarHubView')?.classList.add('hidden');
       document.getElementById('chatsHubView')?.classList.remove('hidden');
       renderChatSidebar();
       renderActiveChat();
+      loadChatThreadsFromSupabase();
     });
 
     document.getElementById('chatSidebarSearch')?.addEventListener('input', renderChatSidebar);
@@ -4553,6 +5319,7 @@
       if (!thread) return;
       chatState.drafts[thread.id] = e.target.value;
       saveChatState();
+      if (typeof broadcastTyping === 'function') broadcastTyping(thread);
     });
     document.getElementById('hubChatInput')?.addEventListener('keydown', (e) => {
       const enterSends = document.getElementById('enterToSendChk')?.checked;
@@ -4726,7 +5493,6 @@
     });
 
     // Load persistent avatar on sign-in
-    const origCheckSessionAvatar = updateLobbyAvatarPreview;
     document.getElementById('avatarFileInput')?.addEventListener('change', (e) => {
       const f = e.target.files?.[0];
       if (f) uploadPersistentAvatar(f);
@@ -4758,45 +5524,57 @@
     // ADD REGISTERED USER BY EMAIL IN CHATS
     // =========================================================
     document.getElementById('addUserEmailBtn')?.addEventListener('click', async () => {
-      const email = prompt('Enter the registered user email address:')?.trim().toLowerCase();
+      const email = prompt('Add registered user (enter their email address):')?.trim().toLowerCase();
       if (!email || !email.includes('@')) return showToast('Enter a valid email address');
 
       try {
         const { data: { session } } = await supabaseClient.auth.getSession();
-        let displayName = email.split('@')[0];
-        if (session?.access_token) {
-          const res = await fetch(`/api/meetings?action=lookup_user&email=${encodeURIComponent(email)}`, {
-            headers: { Authorization: `Bearer ${session.access_token}` },
-          });
-          if (res.ok) {
-            const data = await res.json();
-            if (data.user?.name) displayName = data.user.name;
-          }
+        if (!session?.access_token) return showToast('Please sign in first');
+
+        const myEmail = (session.user.email || '').toLowerCase();
+        if (email === myEmail) return showToast('You cannot add yourself');
+
+        const res = await fetch('/api/chats', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({
+            action: 'create_dm',
+            target_email: email,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return showToast(data.error || 'Could not add user');
         }
-        const existing = chatState.threads.find((t) => t.email === email);
-        if (existing) {
-          chatState.activeId = existing.id;
-        } else {
-          const newThread = {
-            id: `dm-${Date.now()}`,
+
+        const remote = data.thread;
+        const displayName = data.targetUser?.name || email.split('@')[0];
+        let thread = chatState.threads.find((t) => t.id === remote.id);
+        if (!thread) {
+          thread = {
+            id: remote.id,
             name: displayName,
             email,
             type: 'dm',
             section: 'Direct Messages',
-            pinnedMessageId: null,
+            pinnedMessageId: remote.pinned_message_id || null,
             unread: 0,
             external: false,
-            messages: [
-              { id: `sys-${Date.now()}`, sender: 'System', text: `Started chat with ${email}`, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), reactions: {}, file: null, reminder: null },
-            ],
+            isCloud: true,
+            messages: [],
           };
-          chatState.threads.unshift(newThread);
-          chatState.activeId = newThread.id;
+          chatState.threads.unshift(thread);
         }
+        chatState.activeId = thread.id;
         saveChatState();
         renderChatSidebar();
         renderActiveChat();
-        showToast(`Added ${email} to Chats`);
+        await loadMessagesForThread(thread);
+        subscribeToChatRealtime();
+        showToast(`Added ${displayName}! You can now chat in real time.`);
       } catch (err) {
         showToast(err.message || 'Could not add user');
       }
@@ -4833,44 +5611,191 @@
       renderCalendarMeetings();
     }
 
-    function renderCalendarMeetings() {
-      const listEl = document.getElementById('calendarEventsList');
-      if (!listEl) return;
-      listEl.innerHTML = '';
-      if (!calendarMeetings.length) {
-        listEl.innerHTML = '<span class="recent-empty">No scheduled meetings yet. Use the form on the right to schedule one.</span>';
-        return;
+
+    // ================= TEAMS-STYLE CALENDAR RENDERER & LIVE POPUP =================
+    let tcalView = 'workweek'; // 'day' | 'workweek' | 'week'
+    let tcalAnchorDate = new Date();
+    const notifiedMeetingIds = new Set();
+
+    function getStartOfWeek(d, mondayFirst = true) {
+      const dt = new Date(d);
+      dt.setHours(0, 0, 0, 0);
+      const day = dt.getDay();
+      const diff = mondayFirst ? (day === 0 ? -6 : 1 - day) : -day;
+      dt.setDate(dt.getDate() + diff);
+      return dt;
+    }
+
+    function openNewMeetingModal(prefillDate = null) {
+      const modal = document.getElementById('newMeetingModal');
+      if (!modal) return;
+      if (prefillDate) {
+        const pad = (n) => String(n).padStart(2, '0');
+        const val = `${prefillDate.getFullYear()}-${pad(prefillDate.getMonth() + 1)}-${pad(prefillDate.getDate())}T${pad(prefillDate.getHours())}:00`;
+        document.getElementById('calStartInput').value = val;
       }
-      const sorted = [...calendarMeetings].sort((a, b) => new Date(a.start_time) - new Date(b.start_time));
-      sorted.forEach((m) => {
-        const card = document.createElement('div');
-        card.className = 'cal-event-card';
-        const dt = new Date(m.start_time);
-        const dateStr = isNaN(dt) ? m.start_time : dt.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-        const invitees = Array.isArray(m.invitees) ? m.invitees.join(', ') : (m.invitees || '');
-        const reminderPill = m.reminder_sent
-          ? '<span class="cal-reminder-pill sent">✓ 30m reminder sent</span>'
-          : '<span class="cal-reminder-pill">⏰ Email reminder 30m before</span>';
+      modal.classList.remove('hidden');
+      document.getElementById('calTitleInput')?.focus();
+    }
 
-        card.innerHTML = `
-          <div class="cal-event-top">
-            <div class="cal-event-title">${escapeHtml(m.title || 'Scheduled Meeting')}</div>
-            ${reminderPill}
-          </div>
-          <div class="cal-event-meta">🕒 ${escapeHtml(dateStr)}</div>
-          <div class="cal-event-meta">👤 Host: ${escapeHtml(m.host_email || currentUserName)}${invitees ? ` · Invited: ${escapeHtml(invitees)}` : ''}</div>
-          ${m.description ? `<div class="cal-event-meta">📝 ${escapeHtml(m.description)}</div>` : ''}
-        `;
+    function closeNewMeetingModal() {
+      document.getElementById('newMeetingModal')?.classList.add('hidden');
+    }
 
-        const joinBtn = document.createElement('button');
-        joinBtn.type = 'button';
-        joinBtn.className = 'cal-event-link';
-        joinBtn.textContent = `📹 Join Meeting (${m.room_code})`;
-        joinBtn.addEventListener('click', () => joinRoom(m.room_code));
-        card.appendChild(joinBtn);
-        listEl.appendChild(card);
+    function renderCalendarMeetings() {
+      const headerRow = document.getElementById('tcalHeaderRow');
+      const bodyGrid = document.getElementById('tcalBodyGrid');
+      const titleEl = document.getElementById('tcalMonthTitle');
+      if (!headerRow || !bodyGrid) return;
+
+      const days = [];
+      if (tcalView === 'day') {
+        const d = new Date(tcalAnchorDate);
+        d.setHours(0, 0, 0, 0);
+        days.push(d);
+      } else if (tcalView === 'workweek') {
+        const start = getStartOfWeek(tcalAnchorDate, true);
+        for (let i = 0; i < 5; i++) {
+          const d = new Date(start);
+          d.setDate(start.getDate() + i);
+          days.push(d);
+        }
+      } else {
+        const start = getStartOfWeek(tcalAnchorDate, false);
+        for (let i = 0; i < 7; i++) {
+          const d = new Date(start);
+          d.setDate(start.getDate() + i);
+          days.push(d);
+        }
+      }
+
+      if (titleEl) {
+        titleEl.textContent = tcalAnchorDate.toLocaleDateString([], { month: 'long', year: 'numeric' });
+      }
+
+      const cls = tcalView === 'week' ? 'week7' : (tcalView === 'day' ? 'day1' : '');
+      headerRow.className = `tcal-header-row ${cls}`.trim();
+      bodyGrid.className = `tcal-body-grid ${cls}`.trim();
+
+      const todayStr = new Date().toDateString();
+      headerRow.innerHTML = '<div></div>' + days.map((d) => {
+        const isToday = d.toDateString() === todayStr;
+        const wk = d.toLocaleDateString([], { weekday: 'short' });
+        return `<div class="tcal-day-head${isToday ? ' today' : ''}">${wk}<span class="tcal-day-num">${d.getDate()}</span></div>`;
+      }).join('');
+
+      const START_HOUR = 7;
+      const END_HOUR = 20;
+      const ROW_H = 56;
+
+      let timeColHtml = '<div class="tcal-time-col">';
+      for (let h = START_HOUR; h <= END_HOUR; h++) {
+        const label = h === 12 ? '12 PM' : (h > 12 ? `${h - 12} PM` : `${h} AM`);
+        timeColHtml += `<div class="tcal-time-label">${label}</div>`;
+      }
+      timeColHtml += '</div>';
+
+      bodyGrid.innerHTML = timeColHtml;
+
+      days.forEach((d) => {
+        const col = document.createElement('div');
+        col.className = 'tcal-day-col';
+
+        for (let h = START_HOUR; h <= END_HOUR; h++) {
+          const slot = document.createElement('div');
+          slot.className = 'tcal-slot';
+          slot.title = `Click to schedule at ${h}:00`;
+          slot.addEventListener('click', () => {
+            const pick = new Date(d);
+            pick.setHours(h, 0, 0, 0);
+            openNewMeetingModal(pick);
+          });
+          col.appendChild(slot);
+        }
+
+        // Render scheduled meetings on this day
+        calendarMeetings.forEach((m) => {
+          const dt = new Date(m.start_time);
+          if (isNaN(dt) || dt.toDateString() !== d.toDateString()) return;
+          const hr = dt.getHours() + dt.getMinutes() / 60;
+          if (hr < START_HOUR || hr > END_HOUR + 1) return;
+
+          const topPx = (hr - START_HOUR) * ROW_H;
+          const block = document.createElement('div');
+          block.className = 'tcal-event-block';
+          block.style.top = `${topPx}px`;
+          block.style.height = `${Math.max(46, ROW_H - 6)}px`;
+          const timeLabel = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          block.innerHTML = `<strong>${escapeHtml(m.title || 'Meeting')}</strong><span>${escapeHtml(timeLabel)} · Join</span>`;
+          block.title = `${m.title}
+Host: ${m.host_email || ''}
+Click to join video conference`;
+          block.addEventListener('click', (e) => {
+            e.stopPropagation();
+            joinRoom(m.room_code);
+          });
+          col.appendChild(block);
+        });
+
+        bodyGrid.appendChild(col);
       });
     }
+
+    // Teams-style "Meeting started" popup checker (runs every 20 seconds)
+    let activePopupRoomCode = '';
+    function checkStartingMeetings() {
+      const now = Date.now();
+      for (const m of calendarMeetings) {
+        if (!m?.room_code || notifiedMeetingIds.has(m.id || m.room_code)) continue;
+        const startMs = new Date(m.start_time).getTime();
+        if (isNaN(startMs)) continue;
+        // Trigger popup from 1 min before start up to 15 mins after start
+        const diffMin = (now - startMs) / 60000;
+        if (diffMin >= -1 && diffMin <= 15) {
+          notifiedMeetingIds.add(m.id || m.room_code);
+          activePopupRoomCode = m.room_code;
+          document.getElementById('mspTitle').textContent = `${m.title || 'Meeting'} has started`;
+          document.getElementById('mspSub').textContent = `Host: ${m.host_email || 'Team'} · Click Join now to enter the call.`;
+          document.getElementById('meetingStartedPopup')?.classList.remove('hidden');
+          break;
+        }
+      }
+    }
+    setInterval(checkStartingMeetings, 20000);
+
+    document.getElementById('mspJoinBtn')?.addEventListener('click', () => {
+      document.getElementById('meetingStartedPopup')?.classList.add('hidden');
+      if (activePopupRoomCode) joinRoom(activePopupRoomCode);
+    });
+    document.getElementById('mspDismissBtn')?.addEventListener('click', () => {
+      document.getElementById('meetingStartedPopup')?.classList.add('hidden');
+    });
+
+    // Calendar toolbar & modal buttons
+    document.getElementById('openNewMeetingModalBtn')?.addEventListener('click', () => openNewMeetingModal(new Date()));
+    document.getElementById('closeNewMeetingModalBtn')?.addEventListener('click', closeNewMeetingModal);
+    document.getElementById('cancelNewMeetingModalBtn')?.addEventListener('click', closeNewMeetingModal);
+    document.getElementById('tcalTodayBtn')?.addEventListener('click', () => {
+      tcalAnchorDate = new Date();
+      renderCalendarMeetings();
+    });
+    document.getElementById('tcalPrevBtn')?.addEventListener('click', () => {
+      const step = tcalView === 'day' ? -1 : -7;
+      tcalAnchorDate.setDate(tcalAnchorDate.getDate() + step);
+      renderCalendarMeetings();
+    });
+    document.getElementById('tcalNextBtn')?.addEventListener('click', () => {
+      const step = tcalView === 'day' ? 1 : 7;
+      tcalAnchorDate.setDate(tcalAnchorDate.getDate() + step);
+      renderCalendarMeetings();
+    });
+    document.querySelectorAll('.tcal-view-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        tcalView = btn.dataset.view;
+        document.querySelectorAll('.tcal-view-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        renderCalendarMeetings();
+      });
+    });
 
     document.getElementById('createCalendarMeetingBtn')?.addEventListener('click', async () => {
       const title = document.getElementById('calTitleInput')?.value?.trim();
@@ -4927,6 +5852,7 @@
         document.getElementById('calTitleInput').value = '';
         document.getElementById('calInviteesInput').value = '';
         document.getElementById('calDescInput').value = '';
+        closeNewMeetingModal();
         showToast('Meeting scheduled! Invites & 30m reminder queued.');
       } catch (err) {
         showToast(err.message || 'Could not schedule meeting');
@@ -4947,14 +5873,7 @@
       document.getElementById('calendarHubView')?.classList.remove('hidden');
       loadCalendarMeetings();
     });
-    document.getElementById('navMeetingsBtn')?.addEventListener('click', () => {
-      document.getElementById('navCalendarBtn')?.classList.remove('active');
-      document.getElementById('calendarHubView')?.classList.add('hidden');
-    });
-    document.getElementById('navChatsBtn')?.addEventListener('click', () => {
-      document.getElementById('navCalendarBtn')?.classList.remove('active');
-      document.getElementById('calendarHubView')?.classList.add('hidden');
-    });
+    // Calendar hiding is now handled inside the primary navMeetingsBtn & navChatsBtn listeners above
 
 
     // ================= PASSWORD RESET FLOW (Email Link -> New Password Form) =================
@@ -5009,6 +5928,477 @@
         showScreen('authScreen');
         showAuthSubView('resetPasswordView');
       }
+    });
+
+
+    // =========================================================
+    // v21 FEATURES: Status Dots, Typing, Voice Notes, Polls,
+    // Whiteboard, Waiting Room, Noise Cancel, Attendance CSV
+    // =========================================================
+
+    // 1. Online / Offline / In-a-meeting Status Dot
+    const myStatusSelect = document.getElementById('myStatusSelect');
+    const myStatusDot = document.getElementById('myStatusDot');
+    const savedStatus = localStorage.getItem('omn1_my_status') || 'available';
+    if (myStatusSelect) myStatusSelect.value = savedStatus;
+    if (myStatusDot) myStatusDot.className = `status-dot ${savedStatus}`;
+
+    myStatusSelect?.addEventListener('change', (e) => {
+      const val = e.target.value;
+      localStorage.setItem('omn1_my_status', val);
+      if (myStatusDot) myStatusDot.className = `status-dot ${val}`;
+      showToast(`Status set to: ${e.target.options[e.target.selectedIndex].text}`);
+    });
+
+    // 2. Typing Indicator (Supabase Broadcast — triggered inside primary hubChatInput listener above)
+    let typingTimeout = null;
+    function broadcastTyping(thread) {
+      if (!thread || !supabaseClient) return;
+      try {
+        supabaseClient.channel('omn1-typing').send({
+          type: 'broadcast',
+          event: 'typing',
+          payload: { thread_id: thread.id, name: currentUserName },
+        });
+      } catch {}
+    }
+
+    function initTypingListener() {
+      if (!supabaseClient) return;
+      supabaseClient.channel('omn1-typing')
+        .on('broadcast', { event: 'typing' }, ({ payload }) => {
+          const thread = getActiveThread();
+          const el = document.getElementById('chatTypingIndicator');
+          if (!el || !payload || !thread || payload.thread_id !== thread.id) return;
+          if (payload.name === currentUserName) return;
+          el.textContent = `${payload.name} is typing...`;
+          clearTimeout(typingTimeout);
+          typingTimeout = setTimeout(() => { el.textContent = ''; }, 2500);
+        })
+        .subscribe();
+    }
+    initTypingListener();
+
+    // 5. Voice Notes in Chats
+    let vnRecorder = null;
+    let vnChunks = [];
+    let vnRecording = false;
+    let vnStream = null;
+
+    document.getElementById('chatVoiceNoteBtn')?.addEventListener('click', async () => {
+      const btn = document.getElementById('chatVoiceNoteBtn');
+      if (vnRecording) {
+        vnRecorder?.stop();
+        vnRecording = false;
+        if (btn) btn.classList.remove('recording');
+        return;
+      }
+      try {
+        vnStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        vnChunks = [];
+        vnRecorder = new MediaRecorder(vnStream);
+        vnRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) vnChunks.push(e.data); };
+        vnRecorder.onstop = () => {
+          vnStream?.getTracks().forEach((t) => t.stop());
+          const blob = new Blob(vnChunks, { type: 'audio/webm' });
+          const reader = new FileReader();
+          reader.onload = () => {
+            sendHubMessage({ name: 'Voice note', isImage: false, isAudio: true, dataUrl: String(reader.result || '') });
+            showToast('Voice note sent!');
+          };
+          reader.readAsDataURL(blob);
+        };
+        vnRecorder.start();
+        vnRecording = true;
+        if (btn) btn.classList.add('recording');
+        showToast('Recording voice note... click 🎙️ again to send');
+      } catch {
+        showToast('Microphone permission needed for voice notes');
+      }
+    });
+
+    // 6. Live Polls in Meetings
+    let meetingPolls = [];
+    function renderPolls() {
+      const list = document.getElementById('pollsList');
+      if (!list) return;
+      list.innerHTML = '';
+      if (!meetingPolls.length) {
+        list.innerHTML = '<span class="recent-empty">No polls yet. Create one above!</span>';
+        return;
+      }
+      meetingPolls.forEach((poll) => {
+        const card = document.createElement('div');
+        card.className = 'poll-card';
+        card.innerHTML = `<strong style="font-size:13.5px;">${escapeHtml(poll.question)}</strong>`;
+        poll.options.forEach((opt, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `poll-option-btn${poll.myVote === idx ? ' voted' : ''}`;
+          btn.innerHTML = `<span>${escapeHtml(opt.text)}</span><span>${opt.votes} vote(s)</span>`;
+          btn.addEventListener('click', async () => {
+            if (poll.myVote !== undefined && poll.options[poll.myVote]) {
+              poll.options[poll.myVote].votes = Math.max(0, poll.options[poll.myVote].votes - 1);
+            }
+            poll.myVote = idx;
+            opt.votes++;
+            renderPolls();
+            await sendDataPayload({ type: 'poll_vote', pollId: poll.id, optionIndex: idx });
+          });
+          card.appendChild(btn);
+        });
+        list.appendChild(card);
+      });
+    }
+
+    document.getElementById('openPollsBtn')?.addEventListener('click', () => {
+      document.getElementById('pollsModal')?.classList.remove('hidden');
+      renderPolls();
+    });
+    document.getElementById('closePollsModalBtn')?.addEventListener('click', () => {
+      document.getElementById('pollsModal')?.classList.add('hidden');
+    });
+    document.getElementById('createPollBtn')?.addEventListener('click', async () => {
+      const q = document.getElementById('pollQuestionInput')?.value?.trim();
+      const optsRaw = document.getElementById('pollOptionsInput')?.value || '';
+      const opts = optsRaw.split(',').map((s) => s.trim()).filter(Boolean);
+      if (!q || opts.length < 2) return showToast('Enter a question and at least 2 options');
+      const poll = {
+        id: `poll-${Date.now()}`,
+        question: q,
+        options: opts.map((text) => ({ text, votes: 0 })),
+      };
+      meetingPolls.unshift(poll);
+      document.getElementById('pollQuestionInput').value = '';
+      document.getElementById('pollOptionsInput').value = '';
+      renderPolls();
+      await sendDataPayload({ type: 'poll_create', poll });
+      showToast('Poll launched to all participants!');
+    });
+
+    // 7. Shared Whiteboard
+    const wbCanvas = document.getElementById('whiteboardCanvas');
+    const wbCtx = wbCanvas?.getContext('2d');
+    let wbDrawing = false;
+    let wbLast = null;
+
+    function getWbPos(e) {
+      const rect = wbCanvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return {
+        x: (clientX - rect.left) * (wbCanvas.width / rect.width),
+        y: (clientY - rect.top) * (wbCanvas.height / rect.height),
+      };
+    }
+
+    function drawWbLine(from, to, color, size) {
+      if (!wbCtx) return;
+      wbCtx.strokeStyle = color;
+      wbCtx.lineWidth = size;
+      wbCtx.lineCap = 'round';
+      wbCtx.beginPath();
+      wbCtx.moveTo(from.x, from.y);
+      wbCtx.lineTo(to.x, to.y);
+      wbCtx.stroke();
+    }
+
+    if (wbCanvas) {
+      const startDraw = (e) => { wbDrawing = true; wbLast = getWbPos(e); };
+      const moveDraw = (e) => {
+        if (!wbDrawing || !wbLast) return;
+        const pos = getWbPos(e);
+        const color = document.getElementById('wbColorInput')?.value || '#10c98f';
+        const size = Number(document.getElementById('wbSizeInput')?.value || 4);
+        drawWbLine(wbLast, pos, color, size);
+        sendDataPayload({ type: 'wb_draw', from: wbLast, to: pos, color, size });
+        wbLast = pos;
+      };
+      const endDraw = () => { wbDrawing = false; wbLast = null; };
+      wbCanvas.addEventListener('mousedown', startDraw);
+      wbCanvas.addEventListener('mousemove', moveDraw);
+      window.addEventListener('mouseup', endDraw);
+      wbCanvas.addEventListener('touchstart', startDraw, { passive: true });
+      wbCanvas.addEventListener('touchmove', moveDraw, { passive: true });
+      wbCanvas.addEventListener('touchend', endDraw);
+    }
+
+    document.getElementById('openWhiteboardBtn')?.addEventListener('click', () => {
+      document.getElementById('whiteboardModal')?.classList.remove('hidden');
+    });
+    document.getElementById('closeWhiteboardBtn')?.addEventListener('click', () => {
+      document.getElementById('whiteboardModal')?.classList.add('hidden');
+    });
+    document.getElementById('wbClearBtn')?.addEventListener('click', () => {
+      if (wbCtx) wbCtx.clearRect(0, 0, wbCanvas.width, wbCanvas.height);
+      sendDataPayload({ type: 'wb_clear' });
+    });
+    document.getElementById('wbDownloadBtn')?.addEventListener('click', () => {
+      if (!wbCanvas) return;
+      const a = document.createElement('a');
+      a.href = wbCanvas.toDataURL('image/png');
+      a.download = `${currentRoomName || 'omn1'}-whiteboard.png`;
+      a.click();
+    });
+
+    // 8. Waiting Room (Lobby) Toggle
+    let waitingRoomEnabled = false;
+    document.getElementById('waitingRoomToggleBtn')?.addEventListener('click', (e) => {
+      waitingRoomEnabled = !waitingRoomEnabled;
+      e.currentTarget.classList.toggle('active', waitingRoomEnabled);
+      e.currentTarget.textContent = waitingRoomEnabled ? '🚪 Lobby ON' : '🚪 Lobby';
+      showToast(waitingRoomEnabled ? 'Waiting room enabled — new guests need approval' : 'Waiting room disabled');
+    });
+
+    // 9. Background Noise Cancellation Toggle (WebRTC noiseSuppression + echoCancellation)
+    let noiseCancelEnabled = true;
+    document.getElementById('toggleNoiseCancelBtn')?.addEventListener('click', async (e) => {
+      noiseCancelEnabled = !noiseCancelEnabled;
+      e.currentTarget.classList.toggle('active', noiseCancelEnabled);
+      e.currentTarget.textContent = noiseCancelEnabled ? '🎧 NC' : '🎧 NC Off';
+      try {
+        const { Track } = window.LivekitClient || {};
+        const micPub = room?.localParticipant?.getTrackPublication(Track?.Source?.Microphone);
+        const mediaTrack = micPub?.track?.mediaStreamTrack;
+        if (mediaTrack?.applyConstraints) {
+          await mediaTrack.applyConstraints({
+            noiseSuppression: noiseCancelEnabled,
+            echoCancellation: true,
+            autoGainControl: true,
+          });
+        }
+        showToast(noiseCancelEnabled ? 'Background noise cancellation ON' : 'Noise cancellation OFF');
+      } catch {
+        showToast('Audio constraint updated');
+      }
+    });
+
+    // 10. Meeting Attendance List (Auto-tracked & CSV Export)
+    const attendanceLog = new Map();
+    function logAttendanceJoin(id, name) {
+      if (!attendanceLog.has(id)) {
+        attendanceLog.set(id, { name, joined: new Date().toLocaleTimeString(), left: 'Still in call' });
+      }
+    }
+    function logAttendanceLeave(id) {
+      const rec = attendanceLog.get(id);
+      if (rec) rec.left = new Date().toLocaleTimeString();
+    }
+    document.getElementById('exportAttendanceBtn')?.addEventListener('click', () => {
+      if (room?.localParticipant) {
+        logAttendanceJoin(room.localParticipant.identity, `${currentUserName} (You)`);
+        room.remoteParticipants.forEach((p) => logAttendanceJoin(p.identity, p.name || p.identity));
+      }
+      const rows = [['Name', 'Joined', 'Left']];
+      attendanceLog.forEach((v) => rows.push([v.name, v.joined, v.left]));
+      const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+      downloadTextFile(`${currentRoomName || 'omn1'}-attendance.csv`, csv);
+      showToast('Attendance list downloaded!');
+    });
+
+
+    // =========================================================
+    // v22 FEATURES: Breakout Rooms, Live CC, Screen-Share
+    // Annotations, Meeting PIN, & Post-Meeting Feedback
+    // =========================================================
+
+    // 1. Breakout Rooms
+    let mainMeetingRoomName = '';
+    let activeBreakouts = [];
+
+    function renderBreakouts() {
+      const list = document.getElementById('breakoutList');
+      const closeAllBtn = document.getElementById('closeAllBreakoutsBtn');
+      if (!list) return;
+      list.innerHTML = '';
+      if (closeAllBtn) closeAllBtn.classList.toggle('hidden', activeBreakouts.length === 0);
+
+      if (!activeBreakouts.length) {
+        list.innerHTML = '<span class="recent-empty">No breakout rooms open right now.</span>';
+        return;
+      }
+      activeBreakouts.forEach((br) => {
+        const card = document.createElement('div');
+        card.className = 'breakout-card';
+        card.innerHTML = `<div><strong>${escapeHtml(br.name)}</strong><span>Code: ${escapeHtml(br.code)}</span></div>`;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-outline-green';
+        btn.style.padding = '6px 12px';
+        btn.style.fontSize = '12px';
+        btn.textContent = 'Join Room';
+        btn.addEventListener('click', () => {
+          document.getElementById('breakoutModal')?.classList.add('hidden');
+          joinRoom(br.code);
+        });
+        card.appendChild(btn);
+        list.appendChild(card);
+      });
+    }
+
+    document.getElementById('openBreakoutBtn')?.addEventListener('click', () => {
+      document.getElementById('breakoutModal')?.classList.remove('hidden');
+      renderBreakouts();
+    });
+    document.getElementById('closeBreakoutModalBtn')?.addEventListener('click', () => {
+      document.getElementById('breakoutModal')?.classList.add('hidden');
+    });
+    document.getElementById('createBreakoutBtn')?.addEventListener('click', async () => {
+      const count = Math.max(2, Math.min(10, Number(document.getElementById('breakoutCountInput')?.value || 2)));
+      if (!mainMeetingRoomName) mainMeetingRoomName = currentRoomName;
+      activeBreakouts = [];
+      for (let i = 1; i <= count; i++) {
+        activeBreakouts.push({ name: `Breakout Room ${i}`, code: `${mainMeetingRoomName}-br-${i}` });
+      }
+      renderBreakouts();
+      await sendDataPayload({ type: 'breakout_open', mainRoom: mainMeetingRoomName, rooms: activeBreakouts });
+      showToast(`Created ${count} breakout rooms!`);
+    });
+    document.getElementById('closeAllBreakoutsBtn')?.addEventListener('click', async () => {
+      const returnRoom = mainMeetingRoomName;
+      activeBreakouts = [];
+      renderBreakouts();
+      await sendDataPayload({ type: 'breakout_close', mainRoom: returnRoom });
+      document.getElementById('breakoutModal')?.classList.add('hidden');
+      if (returnRoom && currentRoomName !== returnRoom) joinRoom(returnRoom);
+      showToast('Pulled everyone back to the main meeting');
+    });
+
+    // 2. Live Subtitles / Closed Captions (CC)
+    let captionsEnabled = false;
+    function showCaptionLine(speaker, text) {
+      if (!captionsEnabled) return;
+      const bar = document.getElementById('liveCaptionsBar');
+      const spEl = document.getElementById('ccSpeaker');
+      const txEl = document.getElementById('ccText');
+      if (!bar || !spEl || !txEl) return;
+      spEl.textContent = `${speaker}:`;
+      txEl.textContent = text;
+      bar.classList.remove('hidden');
+    }
+
+    document.getElementById('toggleCaptionsBtn')?.addEventListener('click', (e) => {
+      captionsEnabled = !captionsEnabled;
+      e.currentTarget.classList.toggle('active', captionsEnabled);
+      document.getElementById('liveCaptionsBar')?.classList.toggle('hidden', !captionsEnabled);
+      if (captionsEnabled && !isTranscribing) {
+        toggleTranscription();
+      }
+      showToast(captionsEnabled ? 'Live Captions (CC) ON' : 'Live Captions (CC) OFF');
+    });
+
+    // 3. Screen-Share Drawing (Annotations)
+    let annotateEnabled = false;
+    let annDrawing = false;
+    let annLast = null;
+
+    function ensureAnnotateCanvas() {
+      const screenTile = document.querySelector('#videoGrid .video-tile.screen-share');
+      if (!screenTile) return null;
+      let canvas = document.getElementById('screenAnnotateCanvas');
+      if (!canvas) {
+        canvas = document.createElement('canvas');
+        canvas.id = 'screenAnnotateCanvas';
+        canvas.width = 1280;
+        canvas.height = 720;
+        canvas.className = annotateEnabled ? '' : 'disabled';
+        screenTile.appendChild(canvas);
+
+        const getPos = (e) => {
+          const rect = canvas.getBoundingClientRect();
+          const cx = e.touches ? e.touches[0].clientX : e.clientX;
+          const cy = e.touches ? e.touches[0].clientY : e.clientY;
+          return { x: (cx - rect.left) * (canvas.width / rect.width), y: (cy - rect.top) * (canvas.height / rect.height) };
+        };
+        const start = (e) => { if (!annotateEnabled) return; annDrawing = true; annLast = getPos(e); };
+        const move = (e) => {
+          if (!annDrawing || !annLast || !annotateEnabled) return;
+          const p = getPos(e);
+          drawAnnLine(annLast, p, '#ef4444', 5);
+          sendDataPayload({ type: 'ann_draw', from: annLast, to: p, color: '#ef4444', size: 5 });
+          annLast = p;
+        };
+        const end = () => { annDrawing = false; annLast = null; };
+        canvas.addEventListener('mousedown', start);
+        canvas.addEventListener('mousemove', move);
+        window.addEventListener('mouseup', end);
+        canvas.addEventListener('touchstart', start, { passive: true });
+        canvas.addEventListener('touchmove', move, { passive: true });
+        canvas.addEventListener('touchend', end);
+      }
+      return canvas;
+    }
+
+    function drawAnnLine(from, to, color, size) {
+      const c = ensureAnnotateCanvas();
+      if (!c) return;
+      const ctx = c.getContext('2d');
+      ctx.strokeStyle = color;
+      ctx.lineWidth = size;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(to.x, to.y);
+      ctx.stroke();
+    }
+
+    document.getElementById('toggleAnnotateBtn')?.addEventListener('click', (e) => {
+      const screenTile = document.querySelector('#videoGrid .video-tile.screen-share');
+      if (!screenTile) return showToast('Start a screen share first to annotate');
+      annotateEnabled = !annotateEnabled;
+      e.currentTarget.classList.toggle('active', annotateEnabled);
+      const c = ensureAnnotateCanvas();
+      if (c) c.classList.toggle('disabled', !annotateEnabled);
+      showToast(annotateEnabled ? 'Screen annotation ON — draw on the shared screen' : 'Screen annotation OFF');
+    });
+
+    // 4. Meeting Password / PIN (Server-side SHA-256 hashed 4-digit PIN)
+    document.getElementById('setMeetingPinBtn')?.addEventListener('click', async () => {
+      if (!currentRoomName) return showToast('Join a meeting first');
+      const pin = prompt('Set a 4-digit meeting PIN (leave blank to remove):', '');
+      if (pin === null) return;
+      const clean = pin.replace(/\D/g, '').slice(0, 4);
+      if (clean && clean.length !== 4) return showToast('PIN must be exactly 4 digits');
+
+      try {
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        if (!session?.access_token) return showToast('Sign in required to set a meeting PIN');
+        const res = await fetch('/api/meetings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+          body: JSON.stringify({ action: 'set_pin', room_code: currentRoomName, pin: clean }),
+        });
+        const data = await res.json();
+        if (!res.ok) return showToast(data.error || 'Could not update meeting PIN');
+        showToast(data.pinEnabled ? `Server-side Meeting PIN set to ${clean}` : 'Meeting PIN removed');
+      } catch (err) {
+        showToast(err.message || 'Could not update meeting PIN');
+      }
+    });
+
+    // 5. Post-Meeting Feedback Popup
+    let selectedStarRating = 0;
+    document.querySelectorAll('#feedbackStars .star-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedStarRating = Number(btn.dataset.star || 0);
+        document.querySelectorAll('#feedbackStars .star-btn').forEach((b) => {
+          b.classList.toggle('active', Number(b.dataset.star) <= selectedStarRating);
+        });
+      });
+    });
+    document.getElementById('skipFeedbackBtn')?.addEventListener('click', () => {
+      document.getElementById('feedbackModal')?.classList.add('hidden');
+    });
+    document.getElementById('submitFeedbackBtn')?.addEventListener('click', () => {
+      const comment = document.getElementById('feedbackCommentInput')?.value?.trim() || '';
+      const history = JSON.parse(localStorage.getItem('omn1_feedback') || '[]');
+      history.unshift({ room: currentRoomName, rating: selectedStarRating, comment, date: new Date().toISOString() });
+      localStorage.setItem('omn1_feedback', JSON.stringify(history.slice(0, 20)));
+      document.getElementById('feedbackModal')?.classList.add('hidden');
+      document.getElementById('feedbackCommentInput').value = '';
+      selectedStarRating = 0;
+      document.querySelectorAll('#feedbackStars .star-btn').forEach((b) => b.classList.remove('active'));
+      showToast('Thanks for your feedback!');
     });
 
     // Init

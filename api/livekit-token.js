@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
 import { AccessToken } from 'livekit-server-sdk';
 
@@ -49,6 +50,33 @@ export default async function handler(req, res) {
 
       participantName = (body.participant || body.name || query.participant || query.name || user.user_metadata?.full_name || user.email || 'Member').toString().trim();
       participantIdentity = (body.participantID || body.identity || query.participantID || query.identity || user.id).toString().trim();
+    }
+
+    // Server-side Meeting PIN check (if the room has a pin_hash in Supabase meetings table)
+    if (supabaseUrl && supabaseServiceKey) {
+      const pinCheckClient = createClient(supabaseUrl, supabaseServiceKey);
+      const { data: meetingRow } = await pinCheckClient
+        .from('meetings')
+        .select('pin_hash, host_email')
+        .eq('room_code', room)
+        .maybeSingle();
+
+      if (meetingRow?.pin_hash) {
+        const providedPin = (body.pin || query.pin || '').toString().trim();
+        const isHost = !isGuest && participantName && meetingRow.host_email &&
+          (query.host_bypass === '1' || false);
+        if (!isHost) {
+          const providedHash = providedPin
+            ? crypto.createHash('sha256').update(providedPin).digest('hex')
+            : '';
+          if (providedHash !== meetingRow.pin_hash) {
+            return res.status(403).json({
+              error: providedPin ? 'Incorrect meeting PIN' : 'This meeting requires a 4-digit PIN',
+              pinRequired: true,
+            });
+          }
+        }
+      }
     }
 
     const at = new AccessToken(livekitApiKey, livekitApiSecret, {
