@@ -5843,8 +5843,11 @@
       if (!email || !email.includes('@')) return showToast('Enter a valid email address');
 
       try {
-        const { data: { session } } = await supabaseClient.auth.getSession();
-        if (!session?.access_token) return showToast('Please sign in first');
+        if (!supabaseClient) return showToast('Supabase credentials are not configured yet');
+        const { data: { session }, error: sessErr } = await supabaseClient.auth.getSession();
+        if (sessErr || !session?.access_token) {
+          return showToast('Your session expired. Please sign out and sign back in.');
+        }
 
         const myEmail = (session.user.email || '').toLowerCase();
         if (email === myEmail) return showToast('You cannot add yourself');

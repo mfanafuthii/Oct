@@ -2,32 +2,61 @@ import { createClient } from '@supabase/supabase-js';
 
 export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json');
+  res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') return res.status(200).end();
 
   const supabaseUrl = process.env.SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!supabaseUrl || !serviceKey) {
-    return res.status(500).json({ error: 'Missing Supabase env vars' });
+    return res.status(500).json({ error: 'Missing Supabase environment variables on server' });
   }
 
-  const authHeader = req.headers.authorization || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
-  if (!token) return res.status(401).json({ error: 'Missing Authorization token' });
+  // Strict Bearer token extraction & verification
+  const authHeader = req.headers.authorization || req.headers.Authorization || '';
+  const match = /^Bearer\s+([A-Za-z0-9\-_.]+)$/.exec(authHeader.trim());
+  const token = match ? match[1] : null;
+  if (!token) {
+    return res.status(401).json({ error: 'Missing or malformed Authorization Bearer token' });
+  }
 
-  const supabase = createClient(supabaseUrl, serviceKey);
+  const supabase = createClient(supabaseUrl, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
   const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
-  if (authErr || !user) return res.status(401).json({ error: 'Invalid session' });
+  if (authErr || !user) {
+    return res.status(401).json({ error: 'Invalid or expired session token. Please sign in again.' });
+  }
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
-    const action = req.query.action || body.action;
+    const action = String(req.query.action || body.action || '').trim();
     const myEmail = (user.email || '').toLowerCase();
     const myName = user.user_metadata?.full_name || myEmail.split('@')[0];
+
+    // Helper: confirm signed-in user belongs to the target thread
+    async function ensureMember(threadId) {
+      const { data: thread, error } = await supabase
+        .from('chat_threads')
+        .select('id, members')
+        .eq('id', threadId)
+        .maybeSingle();
+      if (error || !thread) return { ok: false, status: 404, error: 'Chat thread not found' };
+      const members = (thread.members || []).map((m) => String(m).toLowerCase());
+      if (!members.includes(myEmail)) {
+        return { ok: false, status: 403, error: 'Forbidden: you are not a member of this chat' };
+      }
+      return { ok: true, thread };
+    }
 
     // 1. Create or return an existing 1:1 DM thread between two registered users
     if (action === 'create_dm' && req.method === 'POST') {
       const targetEmail = String(body.target_email || '').trim().toLowerCase();
-      if (!targetEmail) return res.status(400).json({ error: 'Missing target_email' });
+      if (!targetEmail || !targetEmail.includes('@')) {
+        return res.status(400).json({ error: 'Please provide a valid target_email' });
+      }
+      if (targetEmail === myEmail) {
+        return res.status(400).json({ error: 'You cannot start a DM with yourself' });
+      }
 
       const { data: usersData, error: listErr } = await supabase.auth.admin.listUsers();
       if (listErr) return res.status(500).json({ error: listErr.message });
@@ -42,7 +71,6 @@ export default async function handler(req, res) {
       const members = [myEmail, targetEmail].sort();
       const dmKey = `dm:${members.join('|')}`;
 
-      // Check if DM thread already exists
       const { data: existing } = await supabase
         .from('chat_threads')
         .select('*')
@@ -95,10 +123,13 @@ export default async function handler(req, res) {
       return res.status(200).json({ threads: data || [] });
     }
 
-    // 3. List messages in a thread
+    // 3. List messages in a thread (with membership authorization check)
     if (action === 'list_messages') {
       const threadId = String(req.query.thread_id || body.thread_id || '').trim();
       if (!threadId) return res.status(400).json({ error: 'Missing thread_id' });
+
+      const check = await ensureMember(threadId);
+      if (!check.ok) return res.status(check.status).json({ error: check.error });
 
       const { data, error } = await supabase
         .from('chat_messages')
@@ -110,12 +141,15 @@ export default async function handler(req, res) {
       return res.status(200).json({ messages: data || [] });
     }
 
-    // 4. Send a real message saved in Supabase (triggers Realtime for the other user)
+    // 4. Send a real message saved in Supabase (with membership authorization check)
     if (action === 'send_message' && req.method === 'POST') {
       const { thread_id, text, file_data } = body;
       if (!thread_id || (!text && !file_data)) {
         return res.status(400).json({ error: 'Missing thread_id or message content' });
       }
+
+      const check = await ensureMember(String(thread_id).trim());
+      if (!check.ok) return res.status(check.status).json({ error: check.error });
 
       const { data, error } = await supabase
         .from('chat_messages')
@@ -124,7 +158,7 @@ export default async function handler(req, res) {
           sender_id: user.id,
           sender_email: myEmail,
           sender_name: myName,
-          text: text || '',
+          text: String(text || '').slice(0, 4000),
           file_data: file_data || null,
           reactions: {},
         })
