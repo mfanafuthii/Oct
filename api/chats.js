@@ -169,6 +169,45 @@ export default async function handler(req, res) {
       return res.status(201).json({ message: data });
     }
 
+
+    // 5. Delete a single message (only sender or thread member)
+    if (action === 'delete_message' && req.method === 'POST') {
+      const { thread_id, message_id } = body;
+      if (!thread_id || !message_id) {
+        return res.status(400).json({ error: 'Missing thread_id or message_id' });
+      }
+      const check = await ensureMember(String(thread_id).trim());
+      if (!check.ok) return res.status(check.status).json({ error: check.error });
+
+      const { error } = await supabase
+        .from('chat_messages')
+        .delete()
+        .eq('id', message_id)
+        .eq('thread_id', thread_id);
+
+      if (error) return res.status(500).json({ error: error.message });
+      return res.status(200).json({ ok: true, deleted_message_id: message_id });
+    }
+
+    // 6. Delete an entire chat thread / conversation with a user
+    if (action === 'delete_thread' && req.method === 'POST') {
+      const threadId = String(body.thread_id || req.query.thread_id || '').trim();
+      if (!threadId) return res.status(400).json({ error: 'Missing thread_id' });
+
+      const check = await ensureMember(threadId);
+      if (!check.ok) return res.status(check.status).json({ error: check.error });
+
+      // Delete messages first, then the thread itself
+      await supabase.from('chat_messages').delete().eq('thread_id', threadId);
+      const { error: thrErr } = await supabase
+        .from('chat_threads')
+        .delete()
+        .eq('id', threadId);
+
+      if (thrErr) return res.status(500).json({ error: thrErr.message });
+      return res.status(200).json({ ok: true, deleted_thread_id: threadId });
+    }
+
     return res.status(400).json({ error: `Unknown action: ${action}` });
   } catch (err) {
     console.error('api/chats error:', err);

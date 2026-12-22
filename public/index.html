@@ -2536,6 +2536,30 @@
       transition: background-color 5000s ease-in-out 0s;
     }
 
+
+    /* ================= v31: DELETE CHAT / CONVERSATION BUTTON ================= */
+    .thread-del-btn {
+      opacity: 0;
+      background: transparent;
+      border: 1px solid transparent;
+      color: #fca5a5;
+      font-size: 12px;
+      padding: 2px 5px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      flex-shrink: 0;
+    }
+    .chat-thread-item:hover .thread-del-btn,
+    .chat-thread-item.active .thread-del-btn {
+      opacity: 0.75;
+    }
+    .thread-del-btn:hover {
+      opacity: 1 !important;
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(239, 68, 68, 0.4);
+    }
+
   </style>
   <script type="module">
     try {
@@ -2886,6 +2910,7 @@
             <button type="button" class="ctrl-btn active" id="meetNowBtn" title="Start video call from this chat">📹 Video</button>
             <button type="button" class="ctrl-btn chat-poll-btn" id="openPollsBtn" title="Create & post a poll in chat">📊 Poll</button>
             <button type="button" class="ctrl-btn" id="askGeminiChatBtn" title="Ask Gemini AI about this chat">✨ Ask Gemini</button>
+            <button type="button" class="ctrl-btn logout-btn" id="deleteActiveChatBtn" title="Delete this conversation">🗑️ Delete</button>
           </div>
         </div>
 
@@ -5103,6 +5128,53 @@
       return chatState.threads.find((t) => t.id === chatState.activeId) || chatState.threads[0];
     }
 
+
+    async function getFreshBearerToken() {
+      if (!supabaseClient) return null;
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (session?.access_token) return session.access_token;
+      // Attempt silent refresh if token expired
+      const { data: refreshed } = await supabaseClient.auth.refreshSession();
+      return refreshed?.session?.access_token || null;
+    }
+
+    async function deleteConversation(thread) {
+      if (!thread) return;
+      if (!confirm(`Delete the entire conversation with "${thread.name}"?`)) return;
+
+      if (thread.isCloud) {
+        try {
+          const token = await getFreshBearerToken();
+          if (!token) return showToast('Session expired — please sign out and sign back in.');
+          const res = await fetch('/api/chats', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`,
+            },
+            body: JSON.stringify({ action: 'delete_thread', thread_id: thread.id }),
+          });
+          const data = await res.json();
+          if (!res.ok) return showToast(data.error || 'Could not delete chat on server');
+        } catch (err) {
+          return showToast(err.message || 'Failed to delete chat');
+        }
+      }
+
+      chatState.threads = chatState.threads.filter((t) => t.id !== thread.id);
+      if (chatState.activeId === thread.id) {
+        chatState.activeId = chatState.threads[0]?.id || null;
+      }
+      saveChatState();
+      renderChatSidebar();
+      renderActiveChat();
+      showToast(`Deleted conversation with ${thread.name}`);
+    }
+
+    document.getElementById('deleteActiveChatBtn')?.addEventListener('click', () => {
+      deleteConversation(getActiveThread());
+    });
+
     function renderChatSidebar() {
       const list = document.getElementById('chatSidebarList');
       if (!list) return;
@@ -5137,8 +5209,12 @@
               </div>
               <div class="thread-preview">${hasDraft ? '<span style="color:#f59e0b;">Draft: </span>' + escapeHtml(chatState.drafts[t.id]) : escapeHtml(last?.text || 'No messages yet')}</div>
             </div>
-            ${t.unread > 0 ? `<span class="unread-pill">${t.unread}</span>` : ''}
+            ${t.unread > 0 ? `<span class="unread-pill">${t.unread}</span>` : ''}<button type="button" class="thread-del-btn" title="Delete conversation">🗑️</button>
           `;
+          row.querySelector('.thread-del-btn')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            deleteConversation(t);
+          });
           row.addEventListener('click', () => {
             chatState.activeId = t.id;
             t.unread = 0;
@@ -5337,8 +5413,20 @@
             delBtn.type = 'button';
             delBtn.className = 'msg-act-btn';
             delBtn.textContent = '🗑️ Delete';
-            delBtn.addEventListener('click', () => {
+            delBtn.addEventListener('click', async () => {
               if (!confirm('Delete this message?')) return;
+              if (thread.isCloud) {
+                try {
+                  const token = await getFreshBearerToken();
+                  if (token) {
+                    await fetch('/api/chats', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                      body: JSON.stringify({ action: 'delete_message', thread_id: thread.id, message_id: m.id }),
+                    });
+                  }
+                } catch {}
+              }
               thread.messages = thread.messages.filter((x) => x.id !== m.id);
               saveChatState();
               renderChatSidebar();
@@ -5844,19 +5932,19 @@
 
       try {
         if (!supabaseClient) return showToast('Supabase credentials are not configured yet');
-        const { data: { session }, error: sessErr } = await supabaseClient.auth.getSession();
-        if (sessErr || !session?.access_token) {
+        const token = await getFreshBearerToken();
+        if (!token) {
           return showToast('Your session expired. Please sign out and sign back in.');
         }
-
-        const myEmail = (session.user.email || '').toLowerCase();
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        const myEmail = (session?.user?.email || '').toLowerCase();
         if (email === myEmail) return showToast('You cannot add yourself');
 
         const res = await fetch('/api/chats', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${session.access_token}`,
+            'Authorization': `Bearer ${token}`,
           },
           body: JSON.stringify({
             action: 'create_dm',
