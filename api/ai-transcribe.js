@@ -111,6 +111,48 @@ export default async function handler(req, res) {
       return res.status(200).json({ summary });
     }
 
+
+    if (action === 'ask_gemini') {
+      const { messageText, conversationContext, question } = body;
+      if (!messageText && !question) {
+        return res.status(400).json({ error: 'Missing messageText or question' });
+      }
+
+      const promptParts = [];
+      promptParts.push('You are Gemini AI built inside OMN1 Teams Chat. Answer concisely, helpfully, and in plain text.');
+      if (conversationContext) {
+        promptParts.push(`Recent conversation context:\n${conversationContext}`);
+      }
+      if (messageText) {
+        promptParts.push(`Selected message:\n"${messageText}"`);
+      }
+      promptParts.push(`User request: ${question || 'Explain this message, highlight any action items, and suggest a short reply.'}`);
+
+      const geminiRes = await fetch(ENDPOINT, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: promptParts.join('\n\n') }] }],
+          generationConfig: { temperature: 0.35, maxOutputTokens: 500 },
+        }),
+      });
+
+      const data = await geminiRes.json();
+      if (!geminiRes.ok) {
+        console.error('Gemini ask_gemini error:', data);
+        return res.status(geminiRes.status).json({
+          error: data?.error?.message || 'Gemini chat assistant failed',
+        });
+      }
+
+      const answer =
+        data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || 'No response from Gemini.';
+      return res.status(200).json({ answer });
+    }
+
     return res.status(400).json({ error: `Unknown action: ${action}` });
   } catch (err) {
     console.error('ai-transcribe error:', err);
