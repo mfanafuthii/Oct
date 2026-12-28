@@ -1,10 +1,91 @@
 {
-  "name": "OMN1 Teams",
+  "id": "/",
+  "name": "OMN1 Teams \u2014 Video Meetings & Team Chat",
   "short_name": "OMN1 Teams",
-  "description": "Browser-first WebRTC video meetings powered by LiveKit and Supabase.",
+  "description": "OMN1 Teams HD WebRTC video meetings, voice calls, calendar & real-time team chat.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "display_override": [
+    "standalone",
+    "window-controls-overlay"
+  ],
   "background_color": "#080d0b",
-  "theme_color": "#080d0b",
-  "orientation": "portrait-primary"
+  "theme_color": "#10c98f",
+  "orientation": "any",
+  "categories": [
+    "communication",
+    "productivity",
+    "business"
+  ],
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Meetings Hub",
+      "short_name": "Meetings",
+      "url": "/?tab=meetings",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Team Chats",
+      "short_name": "Chats",
+      "url": "/?tab=chats",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Calendar",
+      "short_name": "Calendar",
+      "url": "/?tab=calendar",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Settings",
+      "short_name": "Settings",
+      "url": "/?tab=settings",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
 }

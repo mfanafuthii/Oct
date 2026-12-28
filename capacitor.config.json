@@ -1,0 +1,11 @@
+{
+  "appId": "com.omn1.teams",
+  "appName": "OMN1 Teams",
+  "webDir": "public",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}

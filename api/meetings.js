@@ -1,13 +1,88 @@
 import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
+function cleanEnv(val) {
+  return String(val || '').trim().replace(/^['"]|['"]$/g, '');
+}
+
+function getServerSupabaseKey() {
+  return cleanEnv(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY);
+}
+
+function isPublishableOrAnonKey(key) {
+  if (!key) return false;
+  if (key.startsWith('sb_publishable_')) return true;
+  if (key.startsWith('eyJ')) {
+    try {
+      const payload = JSON.parse(Buffer.from(key.split('.')[1], 'base64url').toString('utf8'));
+      return payload?.role === 'anon';
+    } catch {}
+  }
+  return false;
+}
+
+function createServerSupabase(supabaseUrl, serverKey, userBearerToken = null) {
+  const opts = {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: {
+      fetch: (url, init = {}) => {
+        const headers = new Headers(init.headers || {});
+        const auth = headers.get('Authorization') || headers.get('authorization') || '';
+        if (serverKey.startsWith('sb_') && auth === `Bearer ${serverKey}`) {
+          headers.delete('Authorization');
+          headers.delete('authorization');
+        }
+        if (userBearerToken && (!auth || auth === `Bearer ${serverKey}`)) {
+          headers.set('Authorization', `Bearer ${userBearerToken}`);
+        }
+        headers.set('apikey', serverKey);
+        return fetch(url, { ...init, headers });
+      },
+    },
+  };
+  return createClient(supabaseUrl, serverKey, opts);
+}
+
+
+async function findUserByEmailPaginated(supabase, targetEmail) {
+  try {
+    const { data: prof, error: profErr } = await supabase
+      .from('profiles')
+      .select('id, email, display_name, avatar_url')
+      .ilike('email', targetEmail)
+      .maybeSingle();
+    if (!profErr && prof?.id) {
+      return {
+        id: prof.id,
+        email: prof.email.toLowerCase(),
+        user_metadata: {
+          full_name: prof.display_name || prof.email.split('@')[0],
+          avatar_url: prof.avatar_url || '',
+        },
+      };
+    }
+  } catch {}
+
+  let page = 1;
+  const perPage = 1000;
+  while (page <= 50) {
+    const { data, error } = await supabase.auth.admin.listUsers({ page, perPage });
+    if (error) throw error;
+    const users = data?.users || [];
+    const found = users.find((u) => (u.email || '').toLowerCase() === targetEmail);
+    if (found) return found;
+    if (users.length < perPage) break;
+    page++;
+  }
+  return null;
+}
 
 export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') return res.status(200).end();
 
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const supabaseUrl = cleanEnv(process.env.SUPABASE_URL);
+  const serviceKey = getServerSupabaseKey();
   if (!supabaseUrl || !serviceKey) {
     return res.status(500).json({ error: 'Missing Supabase env vars' });
   }
@@ -16,23 +91,20 @@ export default async function handler(req, res) {
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
   if (!token) return res.status(401).json({ error: 'Missing Authorization token' });
 
-  const supabase = createClient(supabaseUrl, serviceKey);
+  const supabase = createServerSupabase(supabaseUrl, serviceKey);
   const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
   if (authErr || !user) return res.status(401).json({ error: 'Invalid session' });
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
     const action = req.query.action || body.action;
+    const myEmail = (user.email || '').toLowerCase();
 
-    // 1. Lookup registered user by email
     if (action === 'lookup_user') {
       const email = String(req.query.email || body.email || '').trim().toLowerCase();
       if (!email) return res.status(400).json({ error: 'Missing email' });
 
-      const { data, error } = await supabase.auth.admin.listUsers();
-      if (error) return res.status(500).json({ error: error.message });
-
-      const match = (data?.users || []).find((u) => (u.email || '').toLowerCase() === email);
+      const match = await findUserByEmailPaginated(supabase, email);
       if (!match) return res.status(404).json({ error: 'No registered user found with that email' });
 
       return res.status(200).json({
@@ -45,71 +117,119 @@ export default async function handler(req, res) {
       });
     }
 
-    // 2. List meetings visible to BOTH inviter (host_email) and invitees
     if (action === 'list') {
-      const userEmail = (user.email || '').toLowerCase();
       const { data, error } = await supabase
         .from('meetings')
-        .select('*')
+        .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, reminder_sent, created_at')
+        .neq('description', '[INSTANT]')
         .order('start_time', { ascending: true });
 
       if (error) return res.status(500).json({ error: error.message });
 
       const visible = (data || []).filter((m) => {
-        const isHost = (m.host_email || '').toLowerCase() === userEmail;
-        const isInvitee = Array.isArray(m.invitees) && m.invitees.some((e) => e.toLowerCase() === userEmail);
+        const isHost = m.host_id === user.id || (m.host_email || '').toLowerCase() === myEmail;
+        const isInvitee = Array.isArray(m.invitees) && m.invitees.some((e) => String(e).toLowerCase() === myEmail);
         return isHost || isInvitee;
       });
       return res.status(200).json({ meetings: visible });
     }
 
-    // 3. Create a meeting and store invitees
     if (action === 'create' && req.method === 'POST') {
-      const { title, description, room_code, start_time, invitees } = body;
+      const { title, description, room_code, start_time, invitees, recurrence, timezone } = body;
       if (!title || !room_code || !start_time) {
         return res.status(400).json({ error: 'Missing title, room_code, or start_time' });
       }
 
+      const allowedRec = ['none', 'daily', 'weekly', 'monthly'];
+      const cleanRec = allowedRec.includes(String(recurrence || 'none').toLowerCase())
+        ? String(recurrence || 'none').toLowerCase()
+        : 'none';
+      const cleanTz = String(timezone || 'UTC').slice(0, 64);
+
       const cleanInvitees = Array.isArray(invitees)
         ? [...new Set(invitees.map((e) => String(e).trim().toLowerCase()).filter(Boolean))]
         : [];
+      const safeDesc = description === '[INSTANT]' ? '' : (description || '');
 
+      const initialRsvps = { [myEmail]: 'accepted' };
       const { data, error } = await supabase
         .from('meetings')
         .insert({
-          title,
-          description: description || '',
-          room_code,
+          title: String(title).slice(0, 200),
+          description: String(safeDesc).slice(0, 2000),
+          room_code: String(room_code).slice(0, 120),
           start_time,
           host_id: user.id,
-          host_email: (user.email || '').toLowerCase(),
+          host_email: myEmail,
           invitees: cleanInvitees,
+          recurrence: cleanRec,
+          rsvps: initialRsvps,
+          timezone: cleanTz,
           reminder_sent: false,
         })
-        .select()
+        .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, reminder_sent, created_at')
         .single();
 
       if (error) return res.status(500).json({ error: error.message });
       return res.status(201).json({ meeting: data });
     }
 
+    if (action === 'rsvp' && req.method === 'POST') {
+      const { meeting_id, status } = body;
+      const cleanStatus = String(status || '').toLowerCase();
+      if (!meeting_id || !['accepted', 'tentative', 'declined'].includes(cleanStatus)) {
+        return res.status(400).json({ error: 'Invalid meeting_id or RSVP status' });
+      }
+      const { data: mRow, error: selErr } = await supabase
+        .from('meetings')
+        .select('id, host_id, host_email, invitees, rsvps')
+        .eq('id', meeting_id)
+        .maybeSingle();
+      if (selErr || !mRow) return res.status(404).json({ error: 'Meeting not found' });
 
-    // 4. Set or clear a server-side 4-digit Meeting PIN (stored as SHA-256 hash)
+      const isAllowed =
+        mRow.host_id === user.id ||
+        (mRow.host_email || '').toLowerCase() === myEmail ||
+        (Array.isArray(mRow.invitees) && mRow.invitees.some((e) => String(e).toLowerCase() === myEmail));
+      if (!isAllowed) return res.status(403).json({ error: 'Forbidden' });
+
+      const nextRsvps = { ...(mRow.rsvps && typeof mRow.rsvps === 'object' ? mRow.rsvps : {}), [myEmail]: cleanStatus };
+      const { data: updated, error: updErr } = await supabase
+        .from('meetings')
+        .update({ rsvps: nextRsvps })
+        .eq('id', meeting_id)
+        .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, reminder_sent, created_at')
+        .single();
+      if (updErr) return res.status(500).json({ error: updErr.message });
+      return res.status(200).json({ ok: true, meeting: updated });
+    }
+
     if (action === 'set_pin' && req.method === 'POST') {
       const { room_code, pin } = body;
       if (!room_code) return res.status(400).json({ error: 'Missing room_code' });
-      const cleanPin = String(pin || '').replace(/\D/g, '').slice(0, 4);
+      const rawPin = String(pin || '').trim();
+      const cleanPin = rawPin.replace(/\D/g, '');
+      if (rawPin && cleanPin.length !== 4) {
+        return res.status(400).json({ error: 'PIN must be exactly 4 digits' });
+      }
       const pinHash = cleanPin.length === 4
         ? crypto.createHash('sha256').update(cleanPin).digest('hex')
         : null;
 
       const { data: existing } = await supabase
         .from('meetings')
-        .select('id, host_id')
+        .select('id, host_id, host_email')
         .eq('room_code', room_code)
         .maybeSingle();
 
       if (existing) {
+        const isOwner =
+          (existing.host_id && existing.host_id === user.id) ||
+          (!existing.host_id && (existing.host_email || '').toLowerCase() === myEmail);
+        if (!isOwner) {
+          return res.status(403).json({ error: 'Forbidden: only the meeting host can change or remove the PIN' });
+        }
+
         const { error: updErr } = await supabase
           .from('meetings')
           .update({ pin_hash: pinHash })
@@ -119,13 +239,15 @@ export default async function handler(req, res) {
         const { error: insErr } = await supabase
           .from('meetings')
           .insert({
-            title: room_code,
-            room_code,
+            title: String(room_code).slice(0, 120),
+            description: '[INSTANT]',
+            room_code: String(room_code).slice(0, 120),
             start_time: new Date().toISOString(),
             host_id: user.id,
-            host_email: (user.email || '').toLowerCase(),
+            host_email: myEmail,
             invitees: [],
             pin_hash: pinHash,
+            reminder_sent: true,
           });
         if (insErr) return res.status(500).json({ error: insErr.message });
       }

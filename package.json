@@ -1,10 +1,13 @@
 {
-  "name": "omn1-team",
-  "version": "3.0.0",
+  "name": "omn1-teams-app",
+  "version": "6.6.1",
   "private": true,
   "type": "module",
+  "scripts": {
+    "apk:patch": "node android-apk/patch-android-webrtc.mjs"
+  },
   "dependencies": {
-    "@supabase/supabase-js": "^2.49.0",
+    "@supabase/supabase-js": "^2.95.0",
     "livekit-server-sdk": "^2.20.1"
   }
 }

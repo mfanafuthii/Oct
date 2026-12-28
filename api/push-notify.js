@@ -1,0 +1,153 @@
+import { createClient } from '@supabase/supabase-js';
+
+function cleanEnv(val) {
+  return String(val || '').trim().replace(/^['"]|['"]$/g, '');
+}
+
+function getServerSupabaseKey() {
+  return cleanEnv(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY);
+}
+
+function createServerSupabase(supabaseUrl, serverKey, userBearerToken = null) {
+  const opts = {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: {
+      fetch: (url, init = {}) => {
+        const headers = new Headers(init.headers || {});
+        const auth = headers.get('Authorization') || headers.get('authorization') || '';
+        if (serverKey.startsWith('sb_') && auth === `Bearer ${serverKey}`) {
+          headers.delete('Authorization');
+          headers.delete('authorization');
+        }
+        if (userBearerToken && (!auth || auth === `Bearer ${serverKey}`)) {
+          headers.set('Authorization', `Bearer ${userBearerToken}`);
+        }
+        headers.set('apikey', serverKey);
+        return fetch(url, { ...init, headers });
+      },
+    },
+  };
+  return createClient(supabaseUrl, serverKey, opts);
+}
+
+export default async function handler(req, res) {
+  res.setHeader('Content-Type', 'application/json');
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method === 'OPTIONS') return res.status(200).end();
+
+  const supabaseUrl = cleanEnv(process.env.SUPABASE_URL);
+  const serviceKey = getServerSupabaseKey();
+  const vapidPublicKey = cleanEnv(process.env.VAPID_PUBLIC_KEY);
+  const vapidPrivateKey = cleanEnv(process.env.VAPID_PRIVATE_KEY);
+  const vapidSubject = cleanEnv(process.env.VAPID_SUBJECT) || 'mailto:admin@company.com';
+
+  const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+  const action = req.query.action || body.action || 'config';
+
+  if (action === 'config') {
+    return res.status(200).json({
+      ok: true,
+      vapidConfigured: Boolean(vapidPublicKey && vapidPrivateKey),
+      publicKey: vapidPublicKey || '',
+    });
+  }
+
+  if (!supabaseUrl || !serviceKey) {
+    return res.status(500).json({ error: 'Missing Supabase env vars' });
+  }
+
+  const authHeader = String(req.headers.authorization || req.headers.Authorization || '').trim();
+  const token = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : null;
+  if (!token) return res.status(401).json({ error: 'Missing Authorization token' });
+
+  const supabase = createServerSupabase(supabaseUrl, serviceKey);
+  const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
+  if (authErr || !user) return res.status(401).json({ error: 'Invalid session' });
+  const myEmail = (user.email || '').toLowerCase();
+
+  try {
+    if (action === 'subscribe' && req.method === 'POST') {
+      const sub = body.subscription || {};
+      const endpoint = String(sub.endpoint || '').trim();
+      if (!endpoint) return res.status(400).json({ error: 'Missing push subscription endpoint' });
+      const { error } = await supabase.from('push_subscriptions').upsert({
+        user_id: user.id,
+        user_email: myEmail,
+        endpoint,
+        p256dh: String(sub.keys?.p256dh || ''),
+        auth: String(sub.keys?.auth || ''),
+        platform: String(body.platform || 'web').slice(0, 24),
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'endpoint' });
+      if (error) return res.status(500).json({ error: error.message });
+      return res.status(200).json({ ok: true });
+    }
+
+    if (action === 'unsubscribe' && req.method === 'POST') {
+      const endpoint = String(body.endpoint || '').trim();
+      if (endpoint) {
+        await supabase.from('push_subscriptions').delete().eq('user_id', user.id).eq('endpoint', endpoint);
+      }
+      return res.status(200).json({ ok: true });
+    }
+
+    if (action === 'send' && req.method === 'POST') {
+      if (!vapidPublicKey || !vapidPrivateKey) {
+        return res.status(200).json({
+          ok: true,
+          delivered: 0,
+          note: 'Set VAPID_PUBLIC_KEY & VAPID_PRIVATE_KEY (and install optional web-push package) for closed-tab pushes.',
+        });
+      }
+      const targetEmails = Array.isArray(body.target_emails)
+        ? body.target_emails.map((e) => String(e).trim().toLowerCase()).filter(Boolean)
+        : [];
+      if (!targetEmails.length) return res.status(200).json({ ok: true, delivered: 0 });
+
+      const { data: subs } = await supabase
+        .from('push_subscriptions')
+        .select('*')
+        .in('user_email', targetEmails);
+      if (!subs?.length) return res.status(200).json({ ok: true, delivered: 0 });
+
+      let webPush;
+      try {
+        const mod = await import('web-push');
+        webPush = mod.default || mod;
+        webPush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+      } catch {
+        return res.status(200).json({ ok: true, delivered: 0, note: 'Optional dependency web-push is not installed.' });
+      }
+
+      const payloadStr = JSON.stringify({
+        title: String(body.title || 'OMN1 Teams').slice(0, 80),
+        body: String(body.body || '').slice(0, 200),
+        url: String(body.url || '/'),
+        isCall: Boolean(body.isCall),
+        silent: Boolean(body.silent),
+        tag: String(body.tag || 'omn1-msg'),
+      });
+
+      let delivered = 0;
+      for (const s of subs) {
+        try {
+          await webPush.sendNotification({
+            endpoint: s.endpoint,
+            keys: { p256dh: s.p256dh, auth: s.auth },
+          }, payloadStr);
+          delivered++;
+        } catch (err) {
+          if (err?.statusCode === 404 || err?.statusCode === 410) {
+            await supabase.from('push_subscriptions').delete().eq('id', s.id);
+          }
+        }
+      }
+      return res.status(200).json({ ok: true, delivered });
+    }
+
+    return res.status(400).json({ error: `Unknown action: ${action}` });
+  } catch (err) {
+    console.error('api/push-notify error:', err);
+    return res.status(500).json({ error: err?.message || 'Push notification error' });
+  }
+}
