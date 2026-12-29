@@ -323,12 +323,23 @@ export default async function handler(req, res) {
       return res.status(201).json({ thread: created });
     }
 
+    if (action === 'list_profiles') {
+      const { data, error } = await db
+        .from('profiles')
+        .select('id, email, display_name, avatar_url')
+        .order('display_name', { ascending: true })
+        .limit(100);
+      if (error) return res.status(500).json({ error: error.message });
+      return res.status(200).json({ profiles: (data || []).filter((p) => p.email && p.email.toLowerCase() !== myEmail) });
+    }
+
     if (action === 'list_threads') {
       const { data, error } = await db
         .from('chat_threads')
         .select('*')
         .contains('members', [myEmail])
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false })
+        .limit(100);
 
       if (error) return res.status(500).json({ error: error.message });
       return res.status(200).json({ threads: data || [] });
@@ -404,11 +415,30 @@ export default async function handler(req, res) {
         insertPayload.id = String(id);
       }
 
-      const { data, error } = await db
+      let { data, error } = await db
         .from('chat_messages')
         .insert(insertPayload)
         .select()
         .single();
+
+      // Auto-retry with core columns if DB hasn't run latest optional-column SQL yet
+      if (error && (error.code === '42703' || error.code === 'PGRST204' || /column|schema cache|reply_to|is_silent|expires_at/i.test(error.message || ''))) {
+        const corePayload = {
+          thread_id: insertPayload.thread_id,
+          sender_id: insertPayload.sender_id,
+          sender_email: insertPayload.sender_email,
+          sender_name: insertPayload.sender_name,
+          text: insertPayload.text,
+          file_data: insertPayload.file_data,
+          reactions: {},
+        };
+        if (insertPayload.id) corePayload.id = insertPayload.id;
+        ({ data, error } = await db
+          .from('chat_messages')
+          .insert(corePayload)
+          .select()
+          .single());
+      }
 
       if (error) return res.status(500).json({ error: error.message });
       return res.status(201).json({ message: data });

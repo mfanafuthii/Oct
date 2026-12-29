@@ -1,4 +1,4 @@
-const CACHE_NAME = 'omn1-teams-shell-v6.6.1-v5';
+const CACHE_NAME = 'omn1-teams-shell-v6.6.1-v6';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',

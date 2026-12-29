@@ -1255,7 +1255,6 @@
       color: rgba(255, 255, 255, 0.82);
     }
     .read-receipt { font-size: 11px; margin-left: 2px; color: var(--muted); }
-    .read-receipt.read { color: #a7f3d0; }
 
     .hub-msg-actions {
       display: inline-flex;
@@ -2987,18 +2986,21 @@
       stroke-linecap: round;
       stroke-linejoin: round;
     }
-    .read-receipt.sent { opacity: 0.65; }
-    .read-receipt.delivered { opacity: 0.82; }
+    .hub-msg-row.self .read-receipt.sent,
+    .read-receipt.sent { opacity: 0.78; color: rgba(255, 255, 255, 0.80); }
+    .hub-msg-row.self .read-receipt.delivered,
+    .read-receipt.delivered { opacity: 0.96; color: rgba(255, 255, 255, 0.94); }
+    .hub-msg-row.self .read-receipt.read,
     .read-receipt.read {
       opacity: 1;
-      color: var(--read-tick-bubble);
-      filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.28));
+      color: #7dd3fc;
+      filter: drop-shadow(0 0 3px rgba(56, 189, 248, 0.45));
     }
     .read-receipt.read svg {
-      stroke-width: 2.3;
+      stroke-width: 2.4;
     }
     .read-receipt.failed { color: #fecaca; opacity: 1; }
-    .read-receipt.pending { opacity: 0.7; }
+    .read-receipt.pending { opacity: 0.72; }
 
     /* Sidebar last-message tick */
     .sidebar-tick {
@@ -3006,19 +3008,50 @@
       align-items: center;
       margin-right: 4px;
       vertical-align: -1px;
-      color: var(--subtle);
+      color: var(--muted);
     }
     .sidebar-tick svg {
-      width: 13px;
+      width: 14px;
       height: 10px;
       stroke: currentColor;
       fill: none;
-      stroke-width: 2;
+      stroke-width: 2.1;
       stroke-linecap: round;
       stroke-linejoin: round;
     }
-    .sidebar-tick.read { color: #10c98f; }
+    .sidebar-tick.sent { color: var(--subtle); }
     .sidebar-tick.delivered { color: var(--muted); }
+    .sidebar-tick.read { color: #38bdf8; }
+    .thread-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+    .cmp-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+    .msg-retry-btn {
+      margin-left: 6px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      border: 1px solid rgba(254, 202, 202, 0.65);
+      background: rgba(239, 68, 68, 0.25);
+      color: #fecaca;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .contact-picker-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      color: var(--text);
+      cursor: pointer;
+      text-align: left;
+      width: 100%;
+    }
+    .contact-picker-row:hover { border-color: var(--border-green); background: var(--bg-card-hover); }
+    .contact-picker-meta { flex: 1; min-width: 0; }
+    .contact-picker-meta strong { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .contact-picker-meta span { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     /* Micro "Seen HH:MM" receipt line beneath newest read outgoing message */
     .seen-receipt-line {
@@ -3035,7 +3068,7 @@
     .seen-receipt-line svg {
       width: 13px;
       height: 10px;
-      stroke: #10c98f;
+      stroke: #38bdf8;
       fill: none;
       stroke-width: 2.2;
       stroke-linecap: round;
@@ -4356,7 +4389,7 @@
     <div id="activeCallReturnBar" class="active-call-return-bar hidden">
       <div class="acrb-left">
         <span class="rec-dot" style="background:#ffffff;"></span>
-        <span>Live Call: <strong id="returnBarRoomName">Room</strong> · <span id="returnBarTimer">00:00</span></span>
+        <span><strong id="returnBarRoomName">Live Call</strong> · <span id="returnBarTimer">00:00</span></span>
         <span class="acrb-rec-pill hidden" id="returnBarRecPill"><span class="rec-dot" style="background:#ffffff;width:6px;height:6px;"></span> REC</span>
       </div>
       <div class="acrb-actions">
@@ -4439,12 +4472,15 @@
         <label class="profile-upload-zone" id="avatarDropZone" for="avatarFileInput">
           <div class="avatar-lg-preview" id="lobbyAvatarPreview">?</div>
           <div class="upload-copy">
-            <strong>Click or drop photo here</strong>
-            <span>PNG, JPG or WebP (auto-compressed)</span>
+            <strong>Tap, click, or drop photo here</strong>
+            <span id="avatarUploadStatus">PNG, JPG, WebP or phone photo (auto-resized)</span>
           </div>
         </label>
         <input id="avatarFileInput" type="file" accept="image/*" class="hidden" />
-        <button type="button" class="remove-avatar-btn hidden" id="removeAvatarBtn">Remove profile picture</button>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <label for="avatarFileInput" class="btn-outline-green" style="padding:7px 12px;font-size:12px;cursor:pointer;">Upload Photo</label>
+          <button type="button" class="remove-avatar-btn hidden" id="removeAvatarBtn">Remove photo</button>
+        </div>
       </div>
     </div>
 
@@ -4642,6 +4678,19 @@
       <div class="settings-grid">
         <div class="settings-card">
           <h3><svg class="ui-icon md" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> Account &amp; Profile</h3>
+          <div style="display:flex;align-items:center;gap:14px;padding:10px 12px;border-radius:12px;background:var(--bg-input);border:1px solid var(--border);">
+            <label for="avatarFileInput" style="cursor:pointer;position:relative;flex-shrink:0;" title="Click to change profile picture">
+              <div class="avatar-lg-preview" id="settingsAvatarPreview" style="width:58px;height:58px;font-size:20px;">?</div>
+            </label>
+            <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;">
+              <strong style="font-size:13px;">Profile Picture</strong>
+              <small id="settingsAvatarStatus" style="font-size:11.5px;color:var(--muted);">Shown in chats &amp; when your camera is off</small>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <label for="avatarFileInput" class="btn-outline-green" style="padding:5px 11px;font-size:11.5px;cursor:pointer;">Change Photo</label>
+                <button type="button" class="remove-avatar-btn hidden" id="settingsRemoveAvatarBtn">Remove</button>
+              </div>
+            </div>
+          </div>
           <div>
             <label class="cal-form-label" for="settingsDisplayNameInput">Display name</label>
             <div style="display:flex;gap:8px;">
@@ -4736,8 +4785,7 @@
   <div id="meetingScreen" class="hidden">
     <div class="meeting-stage-topbar">
       <div class="mst-left">
-        <span class="mst-pill"><span class="rec-dot"></span> LIVE · <strong id="stageTopRoomTitle">Meeting</strong></span>
-        <span class="mst-pill" id="stageTopSecurityPill">HD WebRTC · Encrypted</span>
+        <span class="mst-pill"><span class="rec-dot"></span> <strong id="stageTopRoomTitle">Live Call</strong></span>
       </div>
       <div class="mst-right">
         <div class="layout-switch-pill" role="group" aria-label="Video layout">
@@ -4860,7 +4908,7 @@
       <!-- Left: Room Info -->
       <div class="controls-left">
         <span class="room-chip">
-          <span id="roomCodeBadge" data-room="">Room</span>
+          <span id="roomCodeBadge" data-room="">Call</span>
           <span class="timer-text" id="meetingTimer">00:00</span>
         </span>
         <button type="button" class="ctrl-btn" id="copyInviteBtn" title="Copy meeting invite link"><svg class="ui-icon" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> Copy Link</button>
@@ -5096,7 +5144,11 @@
           <p style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">
             Enter the email address of the person you want to chat with.
           </p>
-          <input id="addUserEmailInput" class="auth-input" type="email" inputmode="email" placeholder="name@company.com" style="margin-bottom:12px;" />
+          <input id="addUserEmailInput" class="auth-input" type="email" inputmode="email" placeholder="Search name or enter email..." style="margin-bottom:10px;" />
+          <div id="recentContactsWrap" style="margin-bottom:12px;">
+            <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--subtle);margin-bottom:6px;">Recent Contacts &amp; People</div>
+            <div id="recentContactsList" style="display:flex;flex-direction:column;gap:6px;max-height:200px;overflow-y:auto;"></div>
+          </div>
           <div class="invite-actions-row">
             <button type="button" class="ctrl-btn" id="cancelAddUserModalBtn">Cancel</button>
             <button type="button" class="btn-green" id="submitAddUserBtn" style="width:auto;padding:10px 18px;">Add User</button>
@@ -5129,11 +5181,17 @@
   <!-- Top-Level Profile Popover (Calm Header!) -->
   <div id="profileMenuPopover" class="profile-menu-popover hidden" role="dialog" aria-label="Account">
     <div class="pmp-user-row">
-      <div class="topbar-avatar" id="popoverAvatar" style="width:38px;height:38px;font-size:14px;">?</div>
+      <label for="avatarFileInput" style="cursor:pointer;flex-shrink:0;" title="Click to add or change your profile picture">
+        <div class="topbar-avatar" id="popoverAvatar" style="width:42px;height:42px;font-size:15px;">?</div>
+      </label>
       <div class="pmp-user-meta">
         <strong id="popoverDisplayName">OMN1 Member</strong>
         <span id="userGreeting">Signed in</span>
       </div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <label for="avatarFileInput" class="btn-outline-green" style="flex:1;padding:7px 10px;font-size:12px;cursor:pointer;">Change Photo</label>
+      <button type="button" class="ctrl-btn hidden" id="popoverRemoveAvatarBtn" style="padding:7px 10px;font-size:12px;color:var(--danger);">Remove</button>
     </div>
     <div>
       <div class="pmp-section-label">Accessibility</div>
@@ -5503,6 +5561,23 @@
       if (targetSelect) targetSelect.innerHTML = '<option value="all">Everyone in meeting</option>';
     }
 
+    function formatFriendlyCallLabel(roomCode = '', mode = '') {
+      const rc = String(roomCode || '');
+      if (mode === 'voice' || /^voice-/i.test(rc)) return 'Voice Call';
+      if (rc.includes('-br-')) {
+        const m = /-br-(\d+)$/i.exec(rc);
+        return m ? `Breakout Room ${m[1]}` : 'Breakout Room';
+      }
+      return 'Meeting';
+    }
+
+    function getSafeAvatarUrl(rawUrl) {
+      const s = String(rawUrl || '').trim();
+      if (!s) return '';
+      if (/^https?:\/\//i.test(s)) return s;
+      return getSafeAttachmentUrl(s, 'image');
+    }
+
     function getInitials(name) {
       return (name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('') || '?';
     }
@@ -5527,16 +5602,19 @@
     }
 
     function updateLobbyAvatarPreview() {
-      const url = getMyAvatarData();
+      const url = getSafeAvatarUrl(getMyAvatarData());
       renderAvatarInto(document.getElementById('lobbyAvatarPreview'), currentUserName, url);
       renderAvatarInto(document.getElementById('topbarAvatar'), currentUserName, url);
       renderAvatarInto(document.getElementById('railAvatar'), currentUserName, url);
       renderAvatarInto(document.getElementById('popoverAvatar'), currentUserName, url);
+      renderAvatarInto(document.getElementById('settingsAvatarPreview'), currentUserName, url);
       const shortNameEl = document.getElementById('headerProfileShortName');
       if (shortNameEl) shortNameEl.textContent = currentUserName || 'Account';
       const popNameEl = document.getElementById('popoverDisplayName');
       if (popNameEl) popNameEl.textContent = currentUserName || 'OMN1 Member';
       document.getElementById('removeAvatarBtn')?.classList.toggle('hidden', !url);
+      document.getElementById('settingsRemoveAvatarBtn')?.classList.toggle('hidden', !url);
+      document.getElementById('popoverRemoveAvatarBtn')?.classList.toggle('hidden', !url);
     }
 
     function compressAndSaveAvatar(file) {
@@ -6569,11 +6647,24 @@
       cachedAuthSession = session;
       currentUserName = session.user.user_metadata?.full_name || session.user.email.split('@')[0];
       document.getElementById('userGreeting').textContent = session.user.email;
+      // Restore cloud profile picture onto this device automatically
+      const metaAv = session.user.user_metadata?.avatar_url || '';
+      if (metaAv && getSafeAvatarUrl(metaAv)) {
+        try { localStorage.setItem('omn1_avatar_data', metaAv); } catch {}
+      } else if (!getMyAvatarData()) {
+        supabaseClient.from('profiles').select('avatar_url').eq('id', session.user.id).maybeSingle().then(({ data: pr }) => {
+          if (pr?.avatar_url && getSafeAvatarUrl(pr.avatar_url)) {
+            try { localStorage.setItem('omn1_avatar_data', pr.avatar_url); } catch {}
+            updateLobbyAvatarPreview();
+          }
+        }).catch(() => {});
+      }
       syncMyProfileToDirectory(session.user).catch(() => {});
       updateLobbyAvatarPreview();
       renderRecentRooms();
       renderSavedTranscripts();
       showScreen('lobbyScreen');
+      if (typeof hydrateChatCache === 'function') hydrateChatCache(session.user.id);
       loadChatThreadsFromSupabase().catch(() => {});
     }
 
@@ -6673,7 +6764,7 @@
         if (data.name) currentUserName = data.name;
 
         const badge = document.getElementById('roomCodeBadge');
-        if (badge) { badge.dataset.room = roomName; badge.textContent = roomName; }
+        if (badge) { badge.dataset.room = roomName; badge.textContent = formatFriendlyCallLabel(roomName); }
 
         document.getElementById('videoGrid').innerHTML = '';
         document.getElementById('remoteAudioContainer').innerHTML = '';
@@ -6805,7 +6896,7 @@
               if (!chatDrawerVisible) {
                 showChatMessagePopup(sender, msg.text, null, {
                   source: 'meeting',
-                  contextLabel: msg.private ? 'Private In-Call DM' : `In-Call · ${currentRoomName}`,
+                  contextLabel: msg.private ? 'Private In-Call DM' : formatFriendlyCallLabel(currentRoomName),
                   privateParticipantId: msg.private ? (participant?.identity || '') : '',
                 });
               }
@@ -6890,7 +6981,7 @@
         startMeetingTimer();
         setMyPresenceStatus('busy');
         showScreen('meetingScreen');
-        showToast(`Joined: ${roomName}`);
+        showToast(`Joined ${formatFriendlyCallLabel(roomName)}`);
       } catch (err) {
         console.error('joinRoom error:', err);
         showToast(`Connection failed: ${err.message}`);
@@ -6939,7 +7030,7 @@
         currentRoomName = roomName;
 
         const badge = document.getElementById('roomCodeBadge');
-        if (badge) { badge.dataset.room = roomName; badge.textContent = roomName; }
+        if (badge) { badge.dataset.room = roomName; badge.textContent = formatFriendlyCallLabel(roomName); }
 
         document.getElementById('videoGrid').innerHTML = '';
         document.getElementById('remoteAudioContainer').innerHTML = '';
@@ -7133,7 +7224,7 @@
         refreshParticipantsList();
         startMeetingTimer();
         showScreen('meetingScreen');
-        showToast(`Joined as guest: ${roomName}`);
+        showToast(`Joined ${formatFriendlyCallLabel(roomName)} as guest`);
       } catch (err) {
         console.error('joinRoomAsGuest error:', err);
         showToast(`Connection failed: ${err.message}`);
@@ -7421,7 +7512,7 @@
       ':laugh:': '😂', ':thinking:': '🤔', ':ok:': '👌', ':star:': '⭐',
     };
 
-    // Purge any legacy localStorage chat caches
+    // Purge legacy unscoped localStorage chat caches
     try {
       localStorage.removeItem('omn1_chats_hub_v1');
       localStorage.removeItem('omn1_chats_hub_v2');
@@ -7433,6 +7524,111 @@
       drafts: {},
       threads: [],
     };
+
+    // Per-user persistent cache so chats & people you've spoken to are always remembered
+    const knownContacts = new Map(); // emailLower -> { email, name, avatar_url, lastSpokenAt }
+    let _chatCacheSaveTimer = null;
+
+    function getChatCacheKey(uid = '') {
+      const id = uid || cachedAuthSession?.user?.id || '';
+      return id ? `omn1_chats_cache_v6_${id}` : '';
+    }
+
+    function rememberContact(email, name = '', avatarUrl = '', spokenAt = '') {
+      const em = String(email || '').trim().toLowerCase();
+      const myEm = (typeof getMyCurrentIdentity === 'function' ? getMyCurrentIdentity().email : '') || '';
+      if (!em || !em.includes('@') || em === myEm) return;
+      const prev = knownContacts.get(em) || { email: em, name: em.split('@')[0], avatar_url: '', lastSpokenAt: '' };
+      knownContacts.set(em, {
+        email: em,
+        name: String(name || prev.name || em.split('@')[0]).trim(),
+        avatar_url: String(avatarUrl || prev.avatar_url || '').trim(),
+        lastSpokenAt: spokenAt && spokenAt > (prev.lastSpokenAt || '') ? spokenAt : (prev.lastSpokenAt || ''),
+      });
+    }
+
+    function scheduleChatCacheSave() {
+      clearTimeout(_chatCacheSaveTimer);
+      _chatCacheSaveTimer = setTimeout(() => {
+        const key = getChatCacheKey();
+        if (!key) return;
+        try {
+          const compactThreads = chatState.threads.slice(0, 80).map((t) => ({
+            id: t.id,
+            name: t.name,
+            email: t.email || '',
+            avatarUrl: t.avatarUrl && t.avatarUrl.length < 60000 ? t.avatarUrl : '',
+            members: Array.isArray(t.members) ? t.members : [],
+            disappearAfterSec: Number(t.disappearAfterSec || 0),
+            type: t.type || 'dm',
+            section: t.section || 'Direct Messages',
+            pinnedMessageId: t.pinnedMessageId || null,
+            unread: Number(t.unread || 0),
+            isCloud: Boolean(t.isCloud),
+            muted: Boolean(t.muted),
+            archived: Boolean(t.archived),
+            blocked: Boolean(t.blocked),
+            messages: (t.messages || []).slice(-45).map((m) => {
+              const safeFile = m.file && (!m.file.dataUrl || m.file.dataUrl.length < 40000) ? m.file : (m.file ? { name: m.file.name || 'Attachment', isAudio: Boolean(m.file.isAudio), isImage: Boolean(m.file.isImage), duration: m.file.duration || 0, _cachedStub: true } : null);
+              return { ...m, file: safeFile };
+            }),
+          }));
+          const payload = {
+            activeId: chatState.activeId || null,
+            drafts: chatState.drafts || {},
+            contacts: Array.from(knownContacts.values()).slice(0, 200),
+            threads: compactThreads,
+            savedAt: Date.now(),
+          };
+          localStorage.setItem(key, JSON.stringify(payload));
+        } catch {
+          // If quota exceeded (e.g. heavy media), persist metadata & contacts without message bodies
+          try {
+            const lean = {
+              activeId: chatState.activeId || null,
+              drafts: chatState.drafts || {},
+              contacts: Array.from(knownContacts.values()).slice(0, 200),
+              threads: chatState.threads.slice(0, 80).map((t) => ({
+                id: t.id, name: t.name, email: t.email || '', members: t.members || [],
+                disappearAfterSec: Number(t.disappearAfterSec || 0), type: t.type || 'dm',
+                section: t.section || 'Direct Messages', pinnedMessageId: t.pinnedMessageId || null,
+                unread: Number(t.unread || 0), isCloud: Boolean(t.isCloud), messages: [],
+              })),
+              savedAt: Date.now(),
+            };
+            localStorage.setItem(key, JSON.stringify(lean));
+          } catch {}
+        }
+      }, 250);
+    }
+
+    function hydrateChatCache(uid) {
+      const key = getChatCacheKey(uid);
+      if (!key) return;
+      try {
+        const raw = JSON.parse(localStorage.getItem(key) || 'null');
+        if (!raw || typeof raw !== 'object') return;
+        if (raw.drafts && typeof raw.drafts === 'object') {
+          chatState.drafts = { ...raw.drafts, ...chatState.drafts };
+        }
+        if (Array.isArray(raw.contacts)) {
+          raw.contacts.forEach((c) => rememberContact(c.email, c.name, c.avatar_url, c.lastSpokenAt));
+        }
+        if (Array.isArray(raw.threads) && !chatState.threads.length) {
+          chatState.threads = raw.threads.map((t) => {
+            const obj = { ...t, messages: Array.isArray(t.messages) ? t.messages : [] };
+            applyThreadPrefs(obj);
+            if (obj.email && obj.email.includes('@')) rememberContact(obj.email, obj.name, obj.avatarUrl || '');
+            return obj;
+          });
+        }
+        if (!chatState.activeId && raw.activeId && chatState.threads.some((t) => t.id === raw.activeId)) {
+          chatState.activeId = raw.activeId;
+        }
+        renderChatSidebar();
+        renderActiveChat();
+      } catch {}
+    }
 
     let activeSubTab = 'messages';
     let showArchivedChats = false;
@@ -7530,10 +7726,10 @@
     }
 
     function saveChatState() {
-      // Messages & threads live in Supabase; save UI density preference locally.
       const prefs = loadChatUiPrefs();
       prefs.compact = Boolean(chatState.compact);
       saveChatUiPrefs(prefs);
+      if (typeof scheduleChatCacheSave === 'function') scheduleChatCacheSave();
     }
 
     function applyEmojiShortcodes(text) {
@@ -7575,7 +7771,7 @@
       try {
         const emailLower = userObj.email.toLowerCase();
         const disp = (userObj.user_metadata?.full_name || '').trim() || emailLower.split('@')[0];
-        const av = userObj.user_metadata?.avatar_url || '';
+        const av = userObj.user_metadata?.avatar_url || getSafeAvatarUrl(getMyAvatarData()) || '';
         await supabaseClient.from('profiles').upsert({
           id: userObj.id,
           email: emailLower,
@@ -7754,13 +7950,13 @@
             previewHtml = `<span style="color:var(--amber);font-weight:600;">Draft: </span>${escapeHtml(chatState.drafts[t.id])}`;
           } else if (last) {
             const tickHtml = isLastSelf && typeof buildSidebarTickSvg === 'function' ? buildSidebarTickSvg(last) : '';
-            previewHtml = `${tickHtml}${escapeHtml(last.file?.isPoll ? `Poll: ${last.file.question}` : (last.file?.isAudio ? (last.file.duration ? `Voice note (${Math.floor(last.file.duration / 60)}:${String(Math.floor(last.file.duration % 60)).padStart(2, '0')})` : 'Voice note') : (last.text || '')))}`;
+            previewHtml = `${tickHtml}${escapeHtml(last.file?.isPoll ? `Poll: ${last.file.question}` : (last.file?.isCallInvite ? `${last.file.callMode === 'voice' ? 'Voice' : 'Video'} call` : (last.file?.isAudio ? (last.file.duration ? `Voice note (${Math.floor(last.file.duration / 60)}:${String(Math.floor(last.file.duration % 60)).padStart(2, '0')})` : 'Voice note') : (last.text || ''))))}`;
           } else {
             previewHtml = 'No messages yet';
           }
 
           row.innerHTML = `
-            <div class="thread-avatar${t.type !== 'dm' ? ' group' : ''} ring-${typeof getTeammatePresence === 'function' ? getTeammatePresence(t) : (t.status || 'available')}" style="position:relative;">${escapeHtml(getInitials(t.name))}<span class="status-dot ${typeof getTeammatePresence === 'function' ? getTeammatePresence(t) : (t.status || 'available')}" style="position:absolute;right:-1px;bottom:-1px;"></span></div>
+            <div class="thread-avatar${t.type !== 'dm' ? ' group' : ''} ring-${typeof getTeammatePresence === 'function' ? getTeammatePresence(t) : (t.status || 'available')}" style="position:relative;">${getSafeAvatarUrl(t.avatarUrl) ? `<img src="${escapeHtml(getSafeAvatarUrl(t.avatarUrl))}" alt="" />` : escapeHtml(getInitials(t.name))}<span class="status-dot ${typeof getTeammatePresence === 'function' ? getTeammatePresence(t) : (t.status || 'available')}" style="position:absolute;right:-1px;bottom:-1px;"></span></div>
             <div class="thread-meta">
               <div class="thread-title-row">
                 <span class="thread-name">${escapeHtml(t.name)}${t.external ? '<span class="ext-badge">Guest</span>' : ''}${t.muted ? '<span class="chat-state-badge muted">Muted</span>' : ''}${t.archived ? '<span class="chat-state-badge archived">Archived</span>' : ''}${t.blocked ? '<span class="chat-state-badge blocked">Blocked</span>' : ''}</span>
@@ -7823,7 +8019,7 @@
 
       if (headerTitle) {
         headerTitle.innerHTML = `
-          <div class="thread-avatar${thread.type !== 'dm' ? ' group' : ''}" style="width:32px;height:32px;font-size:12px;">${escapeHtml(getInitials(thread.name))}</div>
+          <div class="thread-avatar${thread.type !== 'dm' ? ' group' : ''}" style="width:32px;height:32px;font-size:12px;">${getSafeAvatarUrl(thread.avatarUrl) ? `<img src="${escapeHtml(getSafeAvatarUrl(thread.avatarUrl))}" alt="" />` : escapeHtml(getInitials(thread.name))}</div>
           <span>${escapeHtml(thread.name)}${thread.external ? '<span class="ext-badge">External</span>' : ''}${thread.muted ? '<span class="chat-state-badge muted">Muted</span>' : ''}${thread.archived ? '<span class="chat-state-badge archived">Archived</span>' : ''}${thread.blocked ? '<span class="chat-state-badge blocked">Blocked</span>' : ''}</span>
         `;
       }
@@ -7980,7 +8176,7 @@
         const isEdited = Boolean(m.edited || m.reactions?._edited);
         const remSvg = m.reminder ? ' <svg class="ui-icon xs" viewBox="0 0 24 24" style="width:11px;height:11px;"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>' : '';
         const silSvg = m.is_silent ? ' <svg class="ui-icon xs" viewBox="0 0 24 24" style="width:11px;height:11px;opacity:0.75;" title="Sent silently"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><line x1="1" y1="1" x2="23" y2="23"/></svg>' : '';
-        const waTimeHtml = `<span class="wa-meta-inline">${isEdited ? 'edited ' : ''}${escapeHtml(m.time || '')}${silSvg}${remSvg} ${statusIcon}</span>`;
+        const waTimeHtml = `<span class="wa-meta-inline">${isEdited ? 'edited ' : ''}${escapeHtml(m.time || '')}${silSvg}${remSvg} ${statusIcon}${m.failed ? '<button type="button" class="msg-retry-btn">Retry</button>' : ''}</span>`;
 
         const renderedBodyHtml = typeof renderSafeMarkdown === 'function'
           ? renderSafeMarkdown(m.text || '')
@@ -7995,6 +8191,16 @@
             navigator.clipboard?.writeText(codeEl?.textContent || '').then(() => showToast('Code copied!')).catch(() => {});
           });
         });
+
+        // Clickable Retry button on failed messages
+        const retryBtn = bubble.querySelector('.msg-retry-btn');
+        if (retryBtn) {
+          retryBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            thread.messages = (thread.messages || []).filter((x) => x.id !== m.id);
+            sendHubMessage(m.file || null, thread, m.text || '', { isSilent: Boolean(m.is_silent), replyTo: m.reply_to || null });
+          });
+        }
 
         // Clickable double-tick opens Group Read-Receipt Info Modal
         if (isSelf) {
@@ -8469,6 +8675,7 @@
           const myEmail = (sess.user.email || '').toLowerCase();
           const myPrefix = myEmail.split('@')[0];
 
+          let rows = null;
           const threadsRes = await withTimeout(
             supabaseClient
               .from('chat_threads')
@@ -8477,15 +8684,26 @@
               .limit(100),
             8000,
             'Loading chats timed out'
-          );
+          ).catch((e) => ({ error: e }));
 
-          if (threadsRes.error) {
-            console.warn('Direct Supabase threads load error:', threadsRes.error.message);
-            showToast('Could not load chats — please retry.');
+          if (!threadsRes.error && Array.isArray(threadsRes.data)) {
+            rows = threadsRes.data;
+          } else {
+            // Fallback through server /api/chats if browser GRANT/RLS isn't updated yet
+            console.warn('Direct Supabase threads load error, trying /api/chats:', threadsRes.error?.message);
+            try {
+              const apiData = await callChatApi({ action: 'list_threads' });
+              if (Array.isArray(apiData?.threads)) rows = apiData.threads;
+            } catch (apiErr) {
+              console.warn('/api/chats list_threads fallback error:', apiErr?.message);
+            }
+          }
+
+          if (!Array.isArray(rows)) {
+            showToast('Could not load chats — check connection or run latest supabase-setup.sql');
             return;
           }
 
-          const rows = threadsRes.data || [];
           const otherEmails = Array.from(
             new Set(
               rows
@@ -8497,36 +8715,51 @@
 
           const profilesRes = otherEmails.length
             ? await withTimeout(
-                supabaseClient.from('profiles').select('email, display_name').in('email', otherEmails),
+                supabaseClient.from('profiles').select('email, display_name, avatar_url').in('email', otherEmails),
                 5000,
                 'Profiles lookup timed out'
               ).catch(() => ({ data: [] }))
             : { data: [] };
 
-          const profileNameByEmail = new Map();
+          const profileByEmail = new Map();
           if (Array.isArray(profilesRes.data)) {
             profilesRes.data.forEach((p) => {
               if (p?.email) {
-                profileNameByEmail.set(p.email.toLowerCase(), p.display_name || p.email.split('@')[0]);
+                const emLow = p.email.toLowerCase();
+                profileByEmail.set(emLow, {
+                  name: p.display_name || emLow.split('@')[0],
+                  avatar_url: p.avatar_url || '',
+                });
+                rememberContact(emLow, p.display_name || emLow.split('@')[0], p.avatar_url || '');
               }
             });
           }
 
           rows.forEach((remote) => {
             const isDm = (remote.type || 'dm') === 'dm';
-            const otherEmail = (remote.members || []).find((e) => String(e).toLowerCase() !== myEmail) || '';
+            const otherEmail = ((remote.members || []).find((e) => String(e).toLowerCase() !== myEmail) || '').toLowerCase();
+            const profInfo = otherEmail ? profileByEmail.get(otherEmail) : null;
             const remoteNameTrim = String(remote.name || '').trim();
             const remoteLower = remoteNameTrim.toLowerCase();
             const resolvedName = isDm && otherEmail
-              ? (profileNameByEmail.get(otherEmail.toLowerCase()) ||
+              ? (profInfo?.name ||
                  ((!remoteNameTrim || remoteLower === myEmail || remoteLower === myPrefix)
                    ? otherEmail.split('@')[0]
                    : remoteNameTrim))
               : (remoteNameTrim || 'Chat');
+            const resolvedAvatar = isDm && profInfo?.avatar_url ? profInfo.avatar_url : '';
+
+            if (isDm && otherEmail) rememberContact(otherEmail, resolvedName, resolvedAvatar);
+            (remote.members || []).forEach((em) => {
+              const eLow = String(em || '').toLowerCase();
+              if (eLow && eLow !== myEmail) rememberContact(eLow, profileByEmail.get(eLow)?.name || '', profileByEmail.get(eLow)?.avatar_url || '');
+            });
 
             const existing = chatState.threads.find((t) => t.id === remote.id);
             if (existing) {
               existing.name = resolvedName;
+              existing.email = otherEmail || existing.email || resolvedName;
+              if (resolvedAvatar) existing.avatarUrl = resolvedAvatar;
               existing.members = Array.isArray(remote.members) ? remote.members.map((x) => String(x).toLowerCase()) : (existing.members || []);
               existing.disappearAfterSec = Number(remote.disappear_after_sec || 0);
               existing.pinnedMessageId = remote.pinned_message_id || null;
@@ -8538,6 +8771,7 @@
               id: remote.id,
               name: resolvedName,
               email: otherEmail || resolvedName,
+              avatarUrl: resolvedAvatar,
               members: Array.isArray(remote.members) ? remote.members.map((x) => String(x).toLowerCase()) : [],
               disappearAfterSec: Number(remote.disappear_after_sec || 0),
               type: remote.type || 'dm',
@@ -8552,10 +8786,60 @@
             chatState.threads.push(threadObj);
           });
 
+          // Fetch lightweight latest message preview for threads without messages loaded yet
+          const emptyThreadIds = chatState.threads.filter((t) => t.isCloud && !(t.messages || []).length).map((t) => t.id);
+          if (emptyThreadIds.length) {
+            supabaseClient
+              .from('chat_messages')
+              .select('id, thread_id, sender_name, sender_email, text, created_at, delivered_at, read_by, is_silent, expires_at')
+              .in('thread_id', emptyThreadIds.slice(0, 40))
+              .order('created_at', { ascending: false })
+              .limit(Math.min(120, emptyThreadIds.length * 3))
+              .then(({ data: prevRows }) => {
+                if (!Array.isArray(prevRows)) return;
+                const seenTid = new Set();
+                let updatedAny = false;
+                prevRows.forEach((r) => {
+                  if (seenTid.has(r.thread_id)) return;
+                  if (r.expires_at && new Date(r.expires_at).getTime() <= Date.now()) return;
+                  const thr = chatState.threads.find((t) => t.id === r.thread_id);
+                  if (!thr || (thr.messages || []).length) return;
+                  seenTid.add(r.thread_id);
+                  thr.messages = [{
+                    id: r.id,
+                    sender: r.sender_name || r.sender_email || 'Member',
+                    sender_email: r.sender_email || '',
+                    text: r.text || '',
+                    time: formatMsgTime(r.created_at),
+                    created_at: r.created_at || new Date().toISOString(),
+                    delivered_at: r.delivered_at || null,
+                    read_by: r.read_by && typeof r.read_by === 'object' ? r.read_by : {},
+                    reactions: {},
+                    edited: false,
+                    file: null,
+                    is_silent: Boolean(r.is_silent),
+                    expires_at: r.expires_at || null,
+                    _previewOnly: true,
+                  }];
+                  updatedAny = true;
+                  if (r.sender_email && r.sender_email.toLowerCase() !== myEmail) {
+                    rememberContact(r.sender_email, r.sender_name || '', '', r.created_at || '');
+                  }
+                });
+                if (updatedAny) {
+                  renderChatSidebar();
+                  scheduleChatCacheSave();
+                }
+              })
+              .catch(() => {});
+          }
+
           if (!chatState.activeId && chatState.threads.length > 0) {
             chatState.activeId = chatState.threads[0].id;
-            loadMessagesForThread(chatState.threads[0]);
           }
+          const activeThr = chatState.threads.find((t) => t.id === chatState.activeId);
+          if (activeThr) loadMessagesForThread(activeThr);
+          scheduleChatCacheSave();
           subscribeToChatRealtime();
         } catch (err) {
           console.warn('loadChatThreadsFromSupabase warning:', err);
@@ -8576,12 +8860,13 @@
         return;
       }
       thread._loadStartedAt = Date.now();
-      if (!(thread.messages || []).length && typeof renderMessageSkeleton === 'function') {
+      if ((!(thread.messages || []).length || thread.messages.every((m) => m._previewOnly)) && typeof renderMessageSkeleton === 'function') {
         thread._loadingMsgs = true;
         if (thread.id === chatState.activeId) renderMessageSkeleton();
       }
       try {
-        const { data: rows, error } = await withTimeout(
+        let rows = null;
+        const msgRes = await withTimeout(
           supabaseClient
             .from('chat_messages')
             .select('*')
@@ -8590,26 +8875,37 @@
             .limit(80),
           8000,
           'Loading messages timed out'
-        );
+        ).catch((e) => ({ error: e }));
 
-        if (error) {
-          console.warn('Direct Supabase messages load error:', error.message);
-          showToast('Could not load chat messages yet — please retry.');
+        if (!msgRes.error && Array.isArray(msgRes.data)) {
+          rows = msgRes.data.slice().reverse();
+        } else {
+          console.warn('Direct Supabase messages load error, trying /api/chats:', msgRes.error?.message);
+          try {
+            const apiRes = await callChatApi({ action: 'list_messages', thread_id: thread.id });
+            if (Array.isArray(apiRes?.messages)) rows = apiRes.messages;
+          } catch (apiErr) {
+            console.warn('/api/chats list_messages fallback error:', apiErr?.message);
+          }
+        }
+
+        if (!Array.isArray(rows)) {
+          showToast('Could not load chat messages — please retry or run latest supabase-setup.sql');
           return;
         }
-        if (Array.isArray(rows)) {
-          const savedReminders = loadChatUiPrefs().reminders || {};
-          thread.messages = rows
-            .slice()
-            .reverse()
-            .map((row) => ({
+
+        const savedReminders = loadChatUiPrefs().reminders || {};
+        thread.messages = rows
+          .map((row) => {
+            if (row.sender_email) rememberContact(row.sender_email, row.sender_name || '', '', row.created_at || '');
+            return {
               id: row.id,
               sender: row.sender_name || row.sender_email || 'Member',
               sender_email: row.sender_email || '',
               text: row.text || '',
               time: formatMsgTime(row.created_at),
               created_at: row.created_at || new Date().toISOString(),
-              delivered_at: row.delivered_at || row.created_at || null,
+              delivered_at: row.delivered_at || null,
               read_by: row.read_by && typeof row.read_by === 'object' ? row.read_by : {},
               reactions: row.reactions || {},
               edited: Boolean(row.reactions?._edited),
@@ -8618,11 +8914,12 @@
               is_silent: Boolean(row.is_silent),
               expires_at: row.expires_at || null,
               reminder: savedReminders[row.id] || null,
-            }))
-            .filter((msg) => !msg.expires_at || new Date(msg.expires_at).getTime() > Date.now());
-          if (typeof isActivelyViewingThread === 'function' && isActivelyViewingThread(thread.id)) {
-            markThreadAsRead(thread);
-          }
+            };
+          })
+          .filter((msg) => !msg.expires_at || new Date(msg.expires_at).getTime() > Date.now());
+        scheduleChatCacheSave();
+        if (typeof isActivelyViewingThread === 'function' && isActivelyViewingThread(thread.id)) {
+          markThreadAsRead(thread);
         }
       } catch (err) {
         console.warn('loadMessagesForThread warning:', err);
@@ -8645,7 +8942,7 @@
 
       const text = applyEmojiShortcodes(raw || (filePayload ? `Shared ${filePayload.name}` : ''));
       const msgUuid = generateUuidV4();
-      const myEmailLower = (document.getElementById('userGreeting')?.textContent || '').trim().toLowerCase();
+      const myEmailLower = (getMyCurrentIdentity?.().email || document.getElementById('userGreeting')?.textContent || '').trim().toLowerCase();
       const activeReply = opts && opts.replyTo !== undefined
         ? opts.replyTo
         : (typeof getAndClearActiveReply === 'function' ? getAndClearActiveReply() : null);
@@ -8695,42 +8992,85 @@
             return;
           }
           const myEmail = (session.user.email || '').toLowerCase();
-          const { data: inserted, error } = await supabaseClient
+          localMsg.sender_email = myEmail;
+          const coreRow = {
+            id: msgUuid,
+            thread_id: thread.id,
+            sender_id: session.user.id,
+            sender_email: myEmail,
+            sender_name: currentUserName,
+            text,
+            file_data: filePayload || null,
+          };
+          const fullRow = {
+            ...coreRow,
+            reply_to: localMsg.reply_to || null,
+            is_silent: Boolean(localMsg.is_silent),
+            expires_at: localMsg.expires_at || null,
+          };
+
+          // Tier 1: Direct Supabase insert with full columns
+          let { data: inserted, error } = await supabaseClient
             .from('chat_messages')
-            .insert({
-              id: msgUuid,
-              thread_id: thread.id,
-              sender_id: session.user.id,
-              sender_email: myEmail,
-              sender_name: currentUserName,
-              text,
-              file_data: filePayload || null,
-              reply_to: localMsg.reply_to || null,
-              is_silent: Boolean(localMsg.is_silent),
-              expires_at: localMsg.expires_at || null,
-            })
+            .insert(fullRow)
             .select()
             .single();
+
+          // Tier 2: Older DB schema missing reply_to/is_silent/expires_at? Retry with core columns!
+          if (error && (error.code === '42703' || error.code === 'PGRST204' || /column|schema cache|reply_to|is_silent|expires_at/i.test(error.message || ''))) {
+            console.warn('Retrying message insert with core columns:', error.message);
+            ({ data: inserted, error } = await supabaseClient
+              .from('chat_messages')
+              .insert(coreRow)
+              .select()
+              .single());
+          }
+
+          // Tier 3: Browser RLS / explicit GRANT blocked? Automatically fall back to /api/chats!
+          if (error) {
+            console.warn('Direct chat_messages insert failed, falling back to /api/chats:', error.message);
+            try {
+              const apiRes = await callChatApi({
+                action: 'send_message',
+                id: msgUuid,
+                thread_id: thread.id,
+                text,
+                file_data: filePayload || null,
+                reply_to: localMsg.reply_to || null,
+                is_silent: Boolean(localMsg.is_silent),
+              });
+              if (apiRes?.message) {
+                inserted = apiRes.message;
+                error = null;
+              }
+            } catch (apiErr) {
+              error = apiErr || error;
+            }
+          }
 
           localMsg.pending = false;
           if (error) {
             localMsg.failed = true;
-            showToast(`Could not send: ${error.message}`);
+            showToast(`Could not send: ${error.message || 'Check connection'}`);
           } else if (inserted) {
             localMsg.id = inserted.id;
             localMsg.time = formatMsgTime(inserted.created_at);
             localMsg.created_at = inserted.created_at || localMsg.created_at;
-            localMsg.delivered_at = inserted.delivered_at || localMsg.delivered_at || null;
-            localMsg.read_by = inserted.read_by && typeof inserted.read_by === 'object' ? inserted.read_by : (localMsg.read_by || {});
+            localMsg.delivered_at = inserted.delivered_at || null;
+            localMsg.read_by = inserted.read_by && typeof inserted.read_by === 'object' ? inserted.read_by : {};
+            if (thread.email && thread.email.includes('@')) rememberContact(thread.email, thread.name, thread.avatarUrl || '', localMsg.created_at);
           }
+          scheduleChatCacheSave();
           renderChatSidebar();
           renderActiveChat();
         } catch (err) {
           localMsg.pending = false;
           localMsg.failed = true;
           renderActiveChat();
-          showToast('Could not deliver message to Supabase');
+          showToast(err?.message || 'Could not deliver message — tap Retry');
         }
+      } else {
+        scheduleChatCacheSave();
       }
     }
 
@@ -8920,30 +9260,113 @@
     // PERSISTENT PROFILE PICTURES (Supabase Storage `avatars`)
     // Stays saved across logins & devices until user removes it
     // =========================================================
+    function setAvatarStatusLabel(msg) {
+      const a1 = document.getElementById('avatarUploadStatus');
+      const a2 = document.getElementById('settingsAvatarStatus');
+      if (a1) a1.textContent = msg;
+      if (a2) a2.textContent = msg;
+    }
+
+    function compressFileToAvatarAssets(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Could not read image file'));
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Unsupported image format'));
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const size = 256;
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            const minDim = Math.min(img.width, img.height);
+            const sx = (img.width - minDim) / 2;
+            const sy = (img.height - minDim) / 2;
+            ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.80);
+            canvas.toBlob((blob) => resolve({ dataUrl, blob }), 'image/jpeg', 0.80);
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
     async function uploadPersistentAvatar(file) {
-      if (!file || !file.type.startsWith('image/')) return showToast('Please select a valid image');
-      const { data: { session } } = await supabaseClient.auth.getSession();
-      // Always update local cache immediately for fast UI
-      compressAndSaveAvatar(file);
-      if (!session?.user) return; // guest mode keeps local copy only
+      if (!file || !file.type.startsWith('image/')) return showToast('Please select a valid image file (PNG, JPG, or WebP)');
+      setAvatarStatusLabel('Optimizing & saving photo...');
+      let compressed;
+      try {
+        compressed = await compressFileToAvatarAssets(file);
+      } catch (err) {
+        setAvatarStatusLabel('Could not process image — try PNG or JPG');
+        return showToast(err.message || 'Invalid image file');
+      }
+
+      // Immediately update local UI & live meeting tile
+      try { localStorage.setItem('omn1_avatar_data', compressed.dataUrl); } catch {}
+      updateLobbyAvatarPreview();
+      if (room?.localParticipant) {
+        const circle = document.getElementById(`tile-${room.localParticipant.identity}`)?.querySelector('.avatar-circle');
+        if (circle) renderAvatarInto(circle, currentUserName, compressed.dataUrl);
+        sendDataPayload({ type: 'profile', avatarUrl: compressed.dataUrl, name: currentUserName }).catch(() => {});
+      }
+
+      if (!supabaseClient) {
+        setAvatarStatusLabel('Saved on this device');
+        return showToast('Profile picture updated!');
+      }
 
       try {
-        const path = `${session.user.id}/avatar.jpg`;
-        const { error: upErr } = await supabaseClient.storage
-          .from('avatars')
-          .upload(path, file, { contentType: file.type, upsert: true });
-        if (upErr) {
-          console.warn('Supabase Storage avatars upload fallback to local:', upErr.message);
-          return;
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        if (!session?.user) {
+          setAvatarStatusLabel('Saved on this device (guest mode)');
+          return showToast('Profile picture updated!');
         }
-        const { data: pubData } = supabaseClient.storage.from('avatars').getPublicUrl(path);
-        const publicUrl = `${pubData.publicUrl}?t=${Date.now()}`;
-        await supabaseClient.auth.updateUser({ data: { avatar_url: publicUrl } });
-        localStorage.setItem('omn1_avatar_data', publicUrl);
-        updateLobbyAvatarPreview();
-        showToast('Profile picture saved permanently!');
+
+        let finalUrl = '';
+        if (compressed.blob) {
+          const path = `${session.user.id}/avatar.jpg`;
+          const { error: upErr } = await supabaseClient.storage
+            .from('avatars')
+            .upload(path, compressed.blob, { contentType: 'image/jpeg', upsert: true });
+          if (!upErr) {
+            const { data: pubData } = supabaseClient.storage.from('avatars').getPublicUrl(path);
+            finalUrl = `${pubData.publicUrl}?t=${Date.now()}`;
+          } else {
+            console.warn('Storage upload unavailable, falling back to profile record:', upErr.message);
+          }
+        }
+
+        // Fallback: save compact JPEG dataUrl straight into public.profiles if Storage bucket isn't ready yet
+        if (!finalUrl && compressed.dataUrl.length < 48000) {
+          finalUrl = compressed.dataUrl;
+        }
+        if (finalUrl) {
+          const myEm = (session.user.email || '').toLowerCase();
+          await Promise.allSettled([
+            supabaseClient.from('profiles').upsert({
+              id: session.user.id,
+              email: myEm,
+              display_name: currentUserName || myEm.split('@')[0],
+              avatar_url: finalUrl,
+              updated_at: new Date().toISOString(),
+            }, { onConflict: 'id' }),
+            finalUrl.startsWith('http') ? supabaseClient.auth.updateUser({ data: { avatar_url: finalUrl } }) : Promise.resolve(),
+          ]);
+          try { localStorage.setItem('omn1_avatar_data', finalUrl); } catch {}
+          updateLobbyAvatarPreview();
+          setAvatarStatusLabel('Synced to your account & chats');
+          showToast('Profile picture saved!');
+        } else {
+          setAvatarStatusLabel('Saved on this device');
+          showToast('Profile picture saved locally!');
+        }
       } catch (err) {
         console.warn('Persistent avatar error:', err);
+        setAvatarStatusLabel('Saved on this device');
+        showToast('Profile picture saved on this device');
       }
     }
 
@@ -8953,16 +9376,22 @@
       try {
         const { data: { session } } = await supabaseClient.auth.getSession();
         if (session?.user) {
-          await supabaseClient.storage.from('avatars').remove([`${session.user.id}/avatar.jpg`]);
-          await supabaseClient.auth.updateUser({ data: { avatar_url: '' } });
+          await Promise.allSettled([
+            supabaseClient.storage.from('avatars').remove([`${session.user.id}/avatar.jpg`]),
+            supabaseClient.auth.updateUser({ data: { avatar_url: '' } }),
+            supabaseClient.from('profiles').update({ avatar_url: '', updated_at: new Date().toISOString() }).eq('id', session.user.id),
+          ]);
         }
       } catch {}
       showToast('Profile picture removed');
     }
 
     // Override remove button to also clear persistent cloud avatar
-    document.getElementById('removeAvatarBtn')?.addEventListener('click', () => {
-      removePersistentAvatar();
+    ['removeAvatarBtn', 'settingsRemoveAvatarBtn', 'popoverRemoveAvatarBtn'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('click', () => {
+        removePersistentAvatar();
+        setAvatarStatusLabel('PNG, JPG, WebP or phone photo (auto-resized)');
+      });
     });
 
     // Load persistent avatar on sign-in
@@ -9000,12 +9429,104 @@
     // =========================================================
     let pendingInviteEmail = '';
 
+    function renderRecentContactsList(filterStr = '') {
+      const listEl = document.getElementById('recentContactsList');
+      const wrapEl = document.getElementById('recentContactsWrap');
+      if (!listEl || !wrapEl) return;
+      const q = String(filterStr || '').trim().toLowerCase();
+      const myEm = (typeof getMyCurrentIdentity === 'function' ? getMyCurrentIdentity().email : '') || '';
+      const merged = new Map();
+      // 1. Existing DM threads first (people you've spoken to)
+      chatState.threads.forEach((t) => {
+        if (t.type === 'dm' && t.email && t.email.includes('@')) {
+          const em = t.email.toLowerCase();
+          if (em === myEm) return;
+          const lastMsg = (t.messages || [])[t.messages.length - 1];
+          merged.set(em, {
+            email: em,
+            name: t.name || em.split('@')[0],
+            avatar_url: t.avatarUrl || '',
+            threadId: t.id,
+            hint: lastMsg ? `Spoken · ${lastMsg.time || ''}`.trim() : 'Existing chat',
+          });
+        }
+      });
+      // 2. Cached & profile contacts
+      knownContacts.forEach((c) => {
+        if (!c?.email || c.email === myEm || merged.has(c.email)) return;
+        merged.set(c.email, {
+          email: c.email,
+          name: c.name || c.email.split('@')[0],
+          avatar_url: c.avatar_url || '',
+          threadId: null,
+          hint: c.lastSpokenAt ? 'Previously spoken' : 'Team member',
+        });
+      });
+
+      const items = Array.from(merged.values()).filter((c) => !q || c.name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q)).slice(0, 12);
+      listEl.innerHTML = '';
+      if (!items.length) {
+        listEl.innerHTML = '<span style="font-size:12px;color:var(--muted);">No saved contacts match yet — type an email to add someone.</span>';
+        return;
+      }
+      items.forEach((c) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'contact-picker-row';
+        const av = document.createElement('div');
+        av.className = 'thread-avatar';
+        av.style.cssText = 'width:34px;height:34px;font-size:12px;';
+        renderAvatarInto(av, c.name, getSafeAvatarUrl(c.avatar_url));
+        const meta = document.createElement('div');
+        meta.className = 'contact-picker-meta';
+        meta.innerHTML = `<strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.email)} · ${escapeHtml(c.hint)}</span>`;
+        row.append(av, meta);
+        row.addEventListener('click', () => {
+          if (c.threadId) {
+            chatState.activeId = c.threadId;
+            closeAddUserModal();
+            document.getElementById('navChatsBtn')?.click();
+            document.getElementById('chatsHubView')?.classList.add('mobile-chat-open');
+            renderChatSidebar();
+            renderActiveChat();
+            const thr = chatState.threads.find((x) => x.id === c.threadId);
+            if (thr) loadMessagesForThread(thr);
+          } else {
+            const inp = document.getElementById('addUserEmailInput');
+            if (inp) inp.value = c.email;
+            document.getElementById('submitAddUserBtn')?.click();
+          }
+        });
+        listEl.appendChild(row);
+      });
+    }
+
+    async function refreshKnownProfilesDirectory() {
+      if (!supabaseClient || isGuestMode) return;
+      try {
+        let profs = null;
+        const { data, error } = await supabaseClient.from('profiles').select('email, display_name, avatar_url').limit(100);
+        if (!error && Array.isArray(data)) profs = data;
+        else {
+          const api = await callChatApi({ action: 'list_profiles' }).catch(() => null);
+          if (Array.isArray(api?.profiles)) profs = api.profiles;
+        }
+        if (Array.isArray(profs)) {
+          profs.forEach((p) => rememberContact(p.email, p.display_name || '', p.avatar_url || ''));
+          scheduleChatCacheSave();
+          renderRecentContactsList(document.getElementById('addUserEmailInput')?.value || '');
+        }
+      } catch {}
+    }
+
     function openAddUserModal() {
       document.getElementById('addUserInputStep')?.classList.remove('hidden');
       document.getElementById('addUserNotFoundStep')?.classList.add('hidden');
       document.getElementById('inviteLinkResult')?.classList.add('hidden');
       const input = document.getElementById('addUserEmailInput');
       if (input) input.value = '';
+      renderRecentContactsList('');
+      refreshKnownProfilesDirectory();
       document.getElementById('addUserModal')?.classList.remove('hidden');
       setTimeout(() => input?.focus(), 50);
     }
@@ -9018,6 +9539,9 @@
     document.getElementById('closeAddUserModalBtn')?.addEventListener('click', closeAddUserModal);
     document.getElementById('cancelAddUserModalBtn')?.addEventListener('click', closeAddUserModal);
     document.getElementById('tryAnotherEmailBtn')?.addEventListener('click', openAddUserModal);
+    document.getElementById('addUserEmailInput')?.addEventListener('input', (e) => {
+      renderRecentContactsList(e.target.value);
+    });
     document.getElementById('addUserEmailInput')?.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') document.getElementById('submitAddUserBtn')?.click();
     });
@@ -9224,6 +9748,7 @@
           thread.name = displayName;
         }
 
+        rememberContact(email, displayName, thread.avatarUrl || '', new Date().toISOString());
         chatState.activeId = thread.id;
         saveChatState();
         closeAddUserModal();
@@ -10339,7 +10864,7 @@
       const sEl = document.getElementById('icmSub');
       if (!modal || !cEl || !sEl) return;
       cEl.textContent = `${callerName || 'Someone'} is calling...`;
-      sEl.textContent = `Room: ${roomCode}`;
+      sEl.textContent = 'Tap Join Call to connect immediately.';
       modal.classList.remove('hidden');
     }
 
@@ -10560,9 +11085,9 @@
       bar?.classList.toggle('hidden', !inCallOnLobby);
       lobbyEl?.classList.toggle('has-active-call', inCallOnLobby);
       const rn = document.getElementById('returnBarRoomName');
-      if (rn && currentRoomName) rn.textContent = currentRoomName;
+      if (rn && currentRoomName) rn.textContent = `Live ${formatFriendlyCallLabel(currentRoomName)}`;
       const stTitle = document.getElementById('stageTopRoomTitle');
-      if (stTitle && currentRoomName) stTitle.textContent = currentRoomName;
+      if (stTitle && currentRoomName) stTitle.textContent = `LIVE · ${formatFriendlyCallLabel(currentRoomName)}`;
       const micBtn = document.getElementById('returnBarMicBtn');
       if (micBtn) micBtn.textContent = micEnabled ? 'Mute Mic' : 'Unmute Mic';
     }
@@ -10699,7 +11224,10 @@
       const cleanSender = senderName || 'Team member';
       sEl.textContent = cleanSender;
       tEl.textContent = text || 'Sent an attachment';
-      if (avEl) avEl.textContent = getInitials(cleanSender);
+      if (avEl) {
+        const popThr = threadId ? chatState.threads.find((x) => x.id === threadId) : null;
+        renderAvatarInto(avEl, cleanSender, getSafeAvatarUrl(popThr?.avatarUrl || ''));
+      }
       if (badgeEl) {
         const thr = threadId ? chatState.threads.find((x) => x.id === threadId) : null;
         const onLiveCall = !document.getElementById('meetingScreen')?.classList.contains('hidden');
@@ -10848,8 +11376,8 @@
       if (bEl) bEl.textContent = pendingIncomingCallMode === 'voice' ? '📞 Incoming Voice Call' : '📹 Incoming Video Call';
       cEl.textContent = `${callerName || 'Teammate'} is calling...`;
       sEl.textContent = room
-        ? `Room: ${roomCode} · Currently in "${currentRoomName}" (joining switches calls).`
-        : `Room: ${roomCode} · Tap Join Call to connect immediately.`;
+        ? `Tap Switch & Join to move from your current call.`
+        : `Tap Join Call to connect immediately.`;
       if (accBtn) accBtn.textContent = room ? 'Switch & Join' : 'Join Call';
 
       modal.classList.remove('hidden');
@@ -10911,7 +11439,7 @@
           text: row.text || '',
           time: formatMsgTime(row.created_at),
           created_at: row.created_at || new Date().toISOString(),
-          delivered_at: row.delivered_at || new Date().toISOString(),
+          delivered_at: row.delivered_at || null,
           read_by: row.read_by && typeof row.read_by === 'object' ? row.read_by : {},
           reactions: row.reactions || {},
           edited: Boolean(row.reactions?._edited),
@@ -10936,6 +11464,8 @@
             thread.unread = (thread.unread || 0) + 1;
           }
         }
+        if (row.sender_email && !isFromMe) rememberContact(row.sender_email, row.sender_name || '', '', row.created_at || '');
+        scheduleChatCacheSave();
         renderChatSidebar();
         if (thread.id === chatState.activeId) renderActiveChat();
         if (row.file_data?._deferred && supabaseClient) {
@@ -11057,6 +11587,7 @@
       if (!supabaseClient || isGuestMode) return;
       subscribeToChatRealtime();
       subscribeToGlobalSignals();
+      if (typeof ensureV65StatusChannel === 'function') ensureV65StatusChannel();
       startGlobalNotificationPoller();
       loadChatThreadsFromSupabase().catch(() => {});
     }
@@ -11103,7 +11634,7 @@
             created_at: lastMsg.created_at || new Date().toISOString(),
             targetEmails,
           });
-          const pushBody = rawFile?.isAudio ? 'Sent a voice note' : (lastMsg.text || previewTxt || 'Sent an attachment');
+          const pushBody = rawFile?.isAudio ? 'Sent a voice note' : (rawFile?.isCallInvite ? `Started a ${rawFile.callMode === 'voice' ? 'voice' : 'video'} call` : (lastMsg.text || previewTxt || 'Sent an attachment'));
           if (!lastMsg.is_silent && targetEmails.length && typeof sendBackgroundPushNotification === 'function') {
             sendBackgroundPushNotification(targetEmails, currentUserName, pushBody, {
               url: `/?tab=chats&thread=${encodeURIComponent(targetThread.id)}`,
@@ -11129,7 +11660,7 @@
       };
 
       if (thread) {
-        const callText = `📞 Incoming ${mode} call from ${currentUserName} — Join now: ${inviteUrl}`;
+        const callText = `Incoming ${mode} call from ${currentUserName} — Join now: ${inviteUrl}`;
         seenNotificationIds.add(`call:${slug}`);
         const callTargets = (thread.members || []).length
           ? thread.members.filter((e) => e && e.toLowerCase() !== getMyCurrentIdentity().email)
@@ -11198,8 +11729,8 @@
       card.className = 'chat-call-card';
       const isVoice = fd.callMode === 'voice';
       card.innerHTML = `
-        <div class="chat-poll-title">${isVoice ? '📞 Voice Call' : '📹 Video Call'} · ${escapeHtml(fd.callerName || 'Team')}</div>
-        <div style="font-size:11.5px;opacity:0.86;">Room: <code>${escapeHtml(fd.roomCode || '')}</code></div>
+        <div class="chat-poll-title">${isVoice ? 'Voice Call' : 'Video Call'} · ${escapeHtml(fd.callerName || 'Team')}</div>
+        <div style="font-size:11.5px;opacity:0.86;">Tap below to join right away.</div>
       `;
       const joinBtn = document.createElement('button');
       joinBtn.type = 'button';
@@ -11725,11 +12256,11 @@
         const latestTs = otherReaders[0]?.[1];
         const readTimeStr = latestTs ? formatMsgTime(latestTs) : '';
         const tooltip = otherReaders.length === 1
-          ? `Read by ${otherReaders[0][0]}${readTimeStr ? ` at ${readTimeStr}` : ''}`
+          ? `Viewed by ${otherReaders[0][0]}${readTimeStr ? ` at ${readTimeStr}` : ''}`
           : otherReaders.length > 1
-            ? `Read by ${otherReaders.length}: ${otherReaders.map(([e]) => e.split('@')[0]).join(', ')}`
-            : 'Read';
-        const seenCaption = readTimeStr ? `Seen ${readTimeStr}` : 'Seen';
+            ? `Viewed by ${otherReaders.length}: ${otherReaders.map(([e]) => e.split('@')[0]).join(', ')}`
+            : 'Viewed';
+        const seenCaption = readTimeStr ? `Viewed ${readTimeStr}` : 'Viewed';
         return {
           state: 'read',
           html: `<span class="read-receipt read" title="${escapeHtml(tooltip)}">${TICK_SVGS.double}</span>`,
@@ -11740,7 +12271,7 @@
 
       if (msg.delivered_at) {
         const delTimeStr = formatMsgTime(msg.delivered_at);
-        const tooltip = delTimeStr ? `Delivered at ${delTimeStr}` : 'Delivered';
+        const tooltip = delTimeStr ? `Received at ${delTimeStr}` : 'Received';
         return {
           state: 'delivered',
           html: `<span class="read-receipt delivered" title="${escapeHtml(tooltip)}">${TICK_SVGS.double}</span>`,
@@ -11829,6 +12360,7 @@
       if (!thread || !Array.isArray(msgIds) || !msgIds.length) return;
       const myEmail = getMyCurrentIdentity().email;
       const nowIso = new Date().toISOString();
+      if (typeof ensureV65StatusChannel === 'function') ensureV65StatusChannel();
       broadcastGlobalSignal('messages_delivered', {
         thread_id: thread.id,
         recipient_email: myEmail,
@@ -11903,6 +12435,7 @@
       acknowledgeAllLoadedThreadsDelivered();
       const active = getActiveThread();
       if (active && isActivelyViewingThread(active.id)) markThreadAsRead(active);
+      scheduleChatCacheSave();
     };
 
     // ---- LIVE RECORDING INDICATORS (Calls, Screen Recording & Chat Voice Notes / Clips) ----
@@ -12812,7 +13345,7 @@
           } else {
             const info = pipWin.document.createElement('div');
             info.style.cssText = 'flex:1;display:flex;align-items:center;justify-content:center;font-weight:700;';
-            info.textContent = `Live Call: ${currentRoomName}`;
+            info.textContent = `Live ${formatFriendlyCallLabel(currentRoomName)}`;
             pipWin.document.body.appendChild(info);
           }
           const bar = pipWin.document.createElement('div');
