@@ -97,7 +97,7 @@ export default async function handler(req, res) {
       const emailPayload = {
         from: `OMN1 Teams <${fromEmail}>`,
         to: toField,
-        subject: `Reminder: "${m.title}" starts in 30 minutes`,
+        subject: windowMins <= 60 ? `Reminder: "${m.title}" starts in ${windowMins} minutes` : `Reminder: Upcoming meeting "${m.title}"`,
         html: `
           <div style="font-family:sans-serif;background:#f5f5f5;color:#242424;padding:24px;border-radius:12px;border:1px solid #e1e1e1;">
             <h2 style="color:#047857;margin:0 0 10px;">OMN1 Teams Meeting Reminder</h2>
@@ -147,6 +147,16 @@ export default async function handler(req, res) {
           .select()
           .maybeSingle();
         if (!claimed) continue;
+        let schedExpiresAt = null;
+        try {
+          const { data: thr } = await supabase
+            .from('chat_threads')
+            .select('disappear_after_sec')
+            .eq('id', claimed.thread_id)
+            .maybeSingle();
+          const sec = Number(thr?.disappear_after_sec || 0);
+          if (sec > 0) schedExpiresAt = new Date(Date.now() + sec * 1000).toISOString();
+        } catch {}
         const { error: insErr } = await supabase.from('chat_messages').insert({
           thread_id: claimed.thread_id,
           sender_id: claimed.sender_id,
@@ -155,6 +165,7 @@ export default async function handler(req, res) {
           text: claimed.text,
           is_silent: Boolean(claimed.is_silent),
           reply_to: claimed.reply_to || null,
+          expires_at: schedExpiresAt,
         });
         if (!insErr) {
           await supabase

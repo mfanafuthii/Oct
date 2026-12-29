@@ -1,6 +1,6 @@
 # Building the OMN1 Teams Android Phone APK (v6.6.1)
 
-This project includes everything needed to package **OMN1 Teams** into an installable Android `.apk` with full **WebRTC Camera & Microphone support**, **Phone Back-Gesture / Hardware Back Button navigation**, **Global Message & Incoming Call Pop-outs**, and **Royal Sapphire adaptive icons**.
+This project includes everything needed to package **OMN1 Teams** into an installable Android `.apk` with full **WebRTC Camera & Microphone support**, **Phone Back-Gesture / Hardware Back Button navigation**, **Global Message & Incoming Call Pop-outs**, and **OMN1 Emerald adaptive icons**.
 
 ---
 

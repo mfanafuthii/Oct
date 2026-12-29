@@ -53,7 +53,7 @@ async function findUserByEmailFast(adminClient, userClient, targetEmail) {
       const { data: prof, error: profErr } = await client
         .from('profiles')
         .select('id, email, display_name, avatar_url')
-        .ilike('email', targetEmail)
+        .eq('email', targetEmail)
         .maybeSingle();
       if (!profErr && prof?.id) {
         return {
@@ -345,14 +345,15 @@ export default async function handler(req, res) {
         .from('chat_messages')
         .select('*')
         .eq('thread_id', threadId)
-        .order('created_at', { ascending: true });
+        .order('created_at', { ascending: false })
+        .limit(80);
 
       if (error) return res.status(500).json({ error: error.message });
-      return res.status(200).json({ messages: data || [] });
+      return res.status(200).json({ messages: (data || []).slice().reverse() });
     }
 
     if (action === 'send_message' && req.method === 'POST') {
-      const { id, thread_id, text, file_data } = body;
+      const { id, thread_id, text, file_data, reply_to, is_silent } = body;
       if (!thread_id || (!text && !file_data)) {
         return res.status(400).json({ error: 'Missing thread_id or message content' });
       }
@@ -360,13 +361,43 @@ export default async function handler(req, res) {
       const check = await ensureMember(String(thread_id).trim());
       if (!check.ok) return res.status(check.status).json({ error: check.error });
 
+      let safeFileData = null;
+      if (file_data && typeof file_data === 'object') {
+        if (file_data.dataUrl) {
+          const urlStr = String(file_data.dataUrl).trim();
+          if (urlStr.length > 2_200_000) {
+            return res.status(413).json({ error: 'Attachment exceeds the 1.5 MB limit' });
+          }
+          const mm = /^data:([a-z0-9.+-]+\/[a-z0-9.+-]+)(?:\s*;\s*[a-z0-9\-]+(?:=(?:"[^";,]+"|[a-z0-9.\-+_,]+))?)*\s*;\s*base64,[A-Za-z0-9+/=\s]+$/i.exec(urlStr);
+          const blockedMimes = ['text/html', 'application/xhtml+xml', 'image/svg+xml', 'text/javascript', 'application/javascript', 'text/xml', 'application/xml'];
+          const mime = mm ? mm[1].toLowerCase() : '';
+          if (!mm || blockedMimes.includes(mime)) {
+            return res.status(400).json({ error: 'Unsupported or unsafe attachment MIME type' });
+          }
+          if (file_data.isAudio && !/^audio\/(webm|ogg|mp4|mpeg|wav|x-wav|aac|x-aac|m4a|x-m4a|flac|3gpp|3gpp2|x-matroska)$/.test(mime)) {
+            return res.status(400).json({ error: 'Unsupported voice note audio format' });
+          }
+        }
+        safeFileData = { ...file_data };
+        if (safeFileData.duration !== undefined) {
+          const d = Number(safeFileData.duration);
+          safeFileData.duration = Number.isFinite(d) && d >= 0 ? Math.min(3600, Math.round(d * 10) / 10) : 0;
+        }
+      }
+
+      const disappearSec = Number(check.thread?.disappear_after_sec || 0);
+      const expiresAt = disappearSec > 0 ? new Date(Date.now() + disappearSec * 1000).toISOString() : null;
+
       const insertPayload = {
-        thread_id,
+        thread_id: String(thread_id).trim(),
         sender_id: user.id,
         sender_email: myEmail,
         sender_name: myName,
         text: String(text || '').slice(0, 4000),
-        file_data: file_data || null,
+        file_data: safeFileData,
+        reply_to: reply_to && typeof reply_to === 'object' ? reply_to : null,
+        is_silent: Boolean(is_silent),
+        expires_at: expiresAt,
         reactions: {},
       };
       if (id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id))) {

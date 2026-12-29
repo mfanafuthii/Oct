@@ -22,25 +22,48 @@
   <script>
     (function () {
       try {
-        var t = localStorage.getItem('omn1_theme') || 'dark';
-        var a = localStorage.getItem('omn1_accent') || 'emerald';
-        document.documentElement.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
-        document.documentElement.setAttribute('data-accent', a);
+        document.documentElement.setAttribute('data-theme', 'dark');
+        document.documentElement.removeAttribute('data-contrast');
+        localStorage.removeItem('omn1_theme');
+        localStorage.removeItem('omn1_accent');
+        localStorage.removeItem('omn1_high_contrast');
+        localStorage.removeItem('omn1_glass_opacity');
         var rm = localStorage.getItem('omn1_reduced_motion') === '1';
-        var hc = localStorage.getItem('omn1_high_contrast') === '1';
         var fm = localStorage.getItem('omn1_focus_mode') === '1';
-        var go = localStorage.getItem('omn1_glass_opacity');
         if (rm) document.documentElement.setAttribute('data-motion', 'reduced');
-        if (hc) document.documentElement.setAttribute('data-contrast', 'high');
         if (fm) document.documentElement.setAttribute('data-focus', 'on');
-        if (go) document.documentElement.style.setProperty('--glass-opacity', go);
       } catch (e) {}
+
+      // Balanced UX & Security: block Ctrl+U / Cmd+U / Cmd+Opt+U (View Page Source)
+      // while leaving right-click (spellcheck/translate/copy), printing (Ctrl+P),
+      // saving (Ctrl+S), Redo (Ctrl+Shift+Z), zoom, browser sidebars, and DevTools
+      // open for accessibility, debugging, and customer support.
+      // Real security is enforced server-side (Vercel env secrets + Supabase RLS).
+      var BLOCK_VIEW_SOURCE_SHORTCUT = true;
+      if (BLOCK_VIEW_SOURCE_SHORTCUT) {
+        try {
+          window.addEventListener('keydown', function (e) {
+            var key = (e.key || '').toLowerCase();
+            var code = e.code || '';
+            var mod = e.ctrlKey || e.metaKey;
+            var isAltGr = typeof e.getModifierState === 'function' && e.getModifierState('AltGraph');
+            var altMod = (e.altKey && !isAltGr);
+            var isU = key === 'u' || code === 'KeyU';
+            if ((mod && !e.shiftKey && isU) || (mod && altMod && !e.shiftKey && isU)) {
+              e.preventDefault();
+              e.stopPropagation();
+              if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+              return false;
+            }
+          }, true);
+        } catch (e) {}
+      }
     })();
   </script>
   <style>
     /* ==========================================================================
-       OMN1 OMN1 TEAMS v6.6.1 — OBSIDIAN & OMN1 EMERALD MULTI-ACCENT DESIGN SYSTEM
-       Supports instant Dark / Light mode switching + Slim 68px Icon Rail Shell
+       OMN1 TEAMS v6.6.1 — OBSIDIAN & EMERALD DESIGN SYSTEM
+       Locked to original OMN1 Obsidian & Emerald Dark palette + Slim 68px Icon Rail Shell
        ========================================================================== */
     :root,
     html[data-theme="dark"] {
@@ -79,122 +102,6 @@
       --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.62);
       --autofill-bg: #070b0a;
       --autofill-text: #f1f5f3;
-    }
-
-    html[data-theme="light"] {
-      --bg: #f3f7f5;
-      --bg-rail: #ffffff;
-      --bg-header: rgba(255, 255, 255, 0.94);
-      --bg-sidebar: #f6faf8;
-      --bg-card: #ffffff;
-      --bg-card-hover: #eaf3ef;
-      --bg-elevated: #ffffff;
-      --bg-input: #ffffff;
-      --border: #dfe8e4;
-      --border-strong: #c5d4cd;
-      --border-green: rgba(4, 120, 87, 0.30);
-      --green: #047857;
-      --green-dark: #065f46;
-      --green-hover: #059669;
-      --green-soft: rgba(16, 201, 143, 0.12);
-      --accent-glow: rgba(16, 201, 143, 0.18);
-      --teal: #0d9488;
-      --on-accent: #ffffff;
-      --text: #0f1714;
-      --muted: #455952;
-      --subtle: #647870;
-      --danger: #dc2626;
-      --danger-soft: rgba(220, 38, 38, 0.10);
-      --amber: #d97706;
-      --amber-soft: rgba(217, 119, 6, 0.12);
-      --bubble-in: #ffffff;
-      --bubble-in-border: #dfe8e4;
-      --bubble-out: linear-gradient(135deg, #047857 0%, #0f766e 100%);
-      --hero-bg: radial-gradient(circle at 86% 18%, var(--accent-glow), transparent 54%),
-                 linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%);
-      --shadow-sm: 0 1px 4px rgba(6, 30, 22, 0.05);
-      --shadow-md: 0 8px 24px rgba(6, 30, 22, 0.06);
-      --shadow-lg: 0 24px 60px rgba(6, 30, 22, 0.16);
-      --autofill-bg: #ffffff;
-      --autofill-text: #0f1714;
-    }
-
-    /* Optional 1-click accent palettes (OMN1 Emerald default + Sapphire, Violet, Amber) */
-    html[data-accent="sapphire"] {
-      --green: #3b82f6;
-      --green-dark: #2563eb;
-      --green-hover: #60a5fa;
-      --green-soft: rgba(59, 130, 246, 0.15);
-      --border-green: rgba(59, 130, 246, 0.36);
-      --accent-glow: rgba(59, 130, 246, 0.25);
-      --teal: #4f46e5;
-      --on-accent: #ffffff;
-      --bubble-out: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
-    }
-    html[data-theme="light"][data-accent="sapphire"] {
-      --green: #2563eb;
-      --green-dark: #1d4ed8;
-      --hero-bg: radial-gradient(circle at 86% 18%, rgba(37, 99, 235, 0.16), transparent 54%),
-                 linear-gradient(135deg, #ffffff 0%, #eff6ff 100%);
-    }
-    html[data-accent="violet"] {
-      --green: #8b5cf6;
-      --green-dark: #7c3aed;
-      --green-hover: #a78bfa;
-      --green-soft: rgba(139, 92, 246, 0.15);
-      --border-green: rgba(139, 92, 246, 0.36);
-      --accent-glow: rgba(139, 92, 246, 0.25);
-      --teal: #6366f1;
-      --on-accent: #ffffff;
-      --bubble-out: linear-gradient(135deg, #7c3aed 0%, #6366f1 100%);
-    }
-    html[data-theme="light"][data-accent="violet"] {
-      --green: #7c3aed;
-      --green-dark: #6d28d9;
-      --hero-bg: radial-gradient(circle at 86% 18%, rgba(124, 58, 237, 0.16), transparent 54%),
-                 linear-gradient(135deg, #ffffff 0%, #f5f3ff 100%);
-    }
-    html[data-accent="amber"] {
-      --green: #f59e0b;
-      --green-dark: #d97706;
-      --green-hover: #fbbf24;
-      --green-soft: rgba(245, 158, 11, 0.15);
-      --border-green: rgba(245, 158, 11, 0.36);
-      --accent-glow: rgba(245, 158, 11, 0.24);
-      --teal: #ea580c;
-      --on-accent: #140c02;
-      --bubble-out: linear-gradient(135deg, #b45309 0%, #c2410c 100%);
-    }
-    html[data-theme="light"][data-accent="amber"] {
-      --green: #b45309;
-      --green-dark: #92400e;
-      --on-accent: #ffffff;
-      --hero-bg: radial-gradient(circle at 86% 18%, rgba(217, 119, 6, 0.16), transparent 54%),
-                 linear-gradient(135deg, #ffffff 0%, #fffbeb 100%);
-    }
-
-    .accent-swatches {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 4px 7px;
-      border-radius: 999px;
-      background: var(--bg-card);
-      border: 1px solid var(--border-strong);
-    }
-    .accent-dot-btn {
-      width: 14px;
-      height: 14px;
-      border-radius: 50%;
-      border: 2px solid transparent;
-      cursor: pointer;
-      padding: 0;
-      transition: transform 0.14s ease, box-shadow 0.14s ease;
-    }
-    .accent-dot-btn:hover { transform: scale(1.18); }
-    .accent-dot-btn.active {
-      border-color: var(--text);
-      box-shadow: 0 0 0 2px var(--green-soft);
     }
 
     * {
@@ -527,12 +434,6 @@
       background: var(--bg);
     }
     .auth-right > * { width: 100%; max-width: 400px; }
-    .auth-theme-corner {
-      position: absolute;
-      top: 18px;
-      right: 20px;
-      width: auto !important;
-    }
     .brand-title { text-align: center; font-size: 32px; font-weight: 800; letter-spacing: -0.025em; color: var(--text); }
     .brand-sub { text-align: center; font-size: 13.5px; color: var(--muted); margin: 6px 0 22px; }
 
@@ -1661,7 +1562,7 @@
     .video-tile.local video.camera-video { transform: scaleX(-1); }
     .video-tile.cam-off video.camera-video { opacity: 0; pointer-events: none; }
 
-    .video-tile.bg-gradient .tile-avatar { background: linear-gradient(135deg, #065f46, #0f172a); }
+    .video-tile.bg-gradient .tile-avatar { background: linear-gradient(135deg, #0b3326, #070f0c); }
     .video-tile.bg-office .tile-avatar {
       background: linear-gradient(rgba(7,10,14,0.5), rgba(7,10,14,0.7)),
         url('https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1200&q=80') center/cover no-repeat;
@@ -2335,11 +2236,6 @@
       gap: 7px;
       min-width: 235px;
     }
-    html[data-theme="light"] .hub-msg-row:not(.self) .chat-poll-card,
-    html[data-theme="light"] .hub-msg-row:not(.self) .chat-call-card {
-      background: var(--bg-sidebar);
-      border-color: var(--border-strong);
-    }
     .chat-poll-title { font-size: 13px; font-weight: 750; display: flex; align-items: center; gap: 6px; }
     .chat-poll-opt {
       position: relative;
@@ -2359,12 +2255,7 @@
       gap: 10px;
       text-align: left;
     }
-    html[data-theme="light"] .hub-msg-row:not(.self) .chat-poll-opt {
-      border-color: var(--border-strong);
-      background: #ffffff;
-    }
     .chat-poll-opt.voted { border-color: #ffffff; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35); }
-    html[data-theme="light"] .hub-msg-row:not(.self) .chat-poll-opt.voted { border-color: var(--green); }
     .chat-poll-fill {
       position: absolute;
       inset: 0 auto 0 0;
@@ -2372,7 +2263,6 @@
       pointer-events: none;
       transition: width 0.25s ease;
     }
-    html[data-theme="light"] .hub-msg-row:not(.self) .chat-poll-fill { background: var(--green-soft); }
     .chat-poll-opt span { position: relative; z-index: 1; }
 
     /* Global Top-Right Pop-outs (visible everywhere including over active video/voice calls) */
@@ -2465,7 +2355,6 @@
     @media (max-width: 768px) {
       .active-call-return-bar { left: 0; padding: 0 10px; font-size: 11.5px; }
       .topbar-section-pill { display: none; }
-      .meeting-stage-topbar .accent-swatches { display: none; }
       #chatMessagePopup, #meetingStartedPopup {
         top: calc(58px + env(safe-area-inset-top));
         right: 10px;
@@ -2617,7 +2506,7 @@
 
     /* ==========================================================================
        OMN1 TEAMS v6.6.1 — LIQUID GLASS, COMMAND PALETTE, GREEN ROOM, MODERATION, MARKDOWN, AI ACTIONS & SETTINGS HUB
-       (All 7 Aesthetic Enhancements + Preserves All 4 Non-Green Accent Palettes)
+       (All 7 Aesthetic Enhancements · Original OMN1 Emerald Palette)
        ========================================================================== */
     :root,
     html[data-theme="dark"] {
@@ -2631,20 +2520,6 @@
       --scrollbar-thumb-hover: rgba(148, 163, 184, 0.38);
       --read-tick-bg: rgba(255, 255, 255, 0.92);
       --read-tick-fg: #10c98f;
-      --read-tick-bubble: #a7f3d0;
-    }
-
-    html[data-theme="light"] {
-      --border: #e5e7eb;
-      --border-subtle: #f1f5f9;
-      --border-strong: #d1d5db;
-      --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
-      --shadow-md: 0 2px 6px rgba(15, 23, 42, 0.04), 0 12px 28px rgba(15, 23, 42, 0.06);
-      --scrollbar-thumb: rgba(100, 116, 139, 0.26);
-      --scrollbar-thumb-hover: rgba(100, 116, 139, 0.44);
-      --read-tick-bg: rgba(255, 255, 255, 0.95);
-      --read-tick-fg: #047857;
       --read-tick-bubble: #a7f3d0;
     }
 
@@ -2853,7 +2728,7 @@
       border: 2px solid var(--bg-rail);
     }
 
-    /* (#2) Calm 56px Top Header + Profile & Appearance Popover */
+    /* (#2) Calm 56px Top Header + Profile Popover */
     .lobby-topbar {
       grid-area: header;
       height: 56px;
@@ -2951,61 +2826,6 @@
       letter-spacing: 0.07em;
       color: var(--subtle);
       margin-bottom: 6px;
-    }
-    .pmp-accent-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 6px;
-    }
-    .pmp-accent-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 7px 9px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--bg-input);
-      color: var(--text);
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: border-color 0.14s ease, background 0.14s ease;
-    }
-    .pmp-accent-chip:hover { border-color: var(--border-strong); background: var(--bg-card-hover); }
-    .pmp-accent-chip.active { border-color: var(--green); background: var(--green-soft); color: var(--green); }
-    .pmp-accent-swatch {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      flex-shrink: 0;
-    }
-    .pmp-theme-seg {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 4px;
-      padding: 3px;
-      border-radius: 10px;
-      background: var(--bg-input);
-      border: 1px solid var(--border);
-    }
-    .pmp-theme-opt {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      padding: 6px 8px;
-      border-radius: 7px;
-      border: none;
-      background: transparent;
-      color: var(--muted);
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .pmp-theme-opt.active {
-      background: var(--bg-card);
-      color: var(--text);
-      box-shadow: var(--shadow-sm);
     }
 
     /* (#3) Soft Hairline Borders & Layered Depth on Cards, Hero & Modals */
@@ -3402,7 +3222,7 @@
       --glass-opacity: 0.76;
     }
 
-    /* (#1) Reduced Motion, High Contrast & Focus Mode accessibility toggles */
+    /* (#1) Reduced Motion & Focus Mode accessibility toggles */
     html[data-motion="reduced"] *,
     html[data-motion="reduced"] *::before,
     html[data-motion="reduced"] *::after {
@@ -3410,16 +3230,6 @@
       animation-iteration-count: 1 !important;
       transition-duration: 0.001ms !important;
       scroll-behavior: auto !important;
-    }
-    html[data-contrast="high"] {
-      --border: rgba(255, 255, 255, 0.32);
-      --border-strong: rgba(255, 255, 255, 0.48);
-      --muted: #cbd5e1;
-    }
-    html[data-theme="light"][data-contrast="high"] {
-      --border: #64748b;
-      --border-strong: #334155;
-      --muted: #1e293b;
     }
     html[data-focus="on"] .hero-banner::after,
     html[data-focus="on"] .stat-card:hover { transform: none; }
@@ -3434,12 +3244,6 @@
         radial-gradient(circle at 86% 14%, var(--accent-glow), transparent 44%),
         radial-gradient(circle at 14% 88%, rgba(14, 168, 126, 0.14), transparent 46%),
         linear-gradient(145deg, #0f241d 0%, #0a120f 100%);
-    }
-    html[data-theme="light"] .hero-banner {
-      background:
-        radial-gradient(circle at 86% 14%, var(--accent-glow), transparent 44%),
-        radial-gradient(circle at 14% 88%, rgba(16, 185, 129, 0.08), transparent 46%),
-        linear-gradient(145deg, #ffffff 0%, #ecfdf5 100%);
     }
 
     /* (#1) Floating Glass Meeting Toolbar */
@@ -3478,20 +3282,6 @@
       height: calc(100dvh - 96px);
       margin-bottom: 96px;
       border-radius: 18px 0 0 18px;
-    }
-
-    /* (#1) Glass opacity slider control */
-    .glass-slider-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 11.5px;
-      color: var(--muted);
-    }
-    .glass-slider-row input[type="range"] {
-      flex: 1;
-      accent-color: var(--green);
-      cursor: pointer;
     }
 
     /* (#2) Animated bouncing typing dots bubble */
@@ -3908,7 +3698,7 @@
     }
     .role-badge.verified { background: var(--green-soft); color: var(--green); border: 1px solid var(--border-green); }
     .role-badge.guest { background: var(--amber-soft); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.35); }
-    .role-badge.host { background: rgba(99, 102, 241, 0.22); color: #a5b4fc; border: 1px solid rgba(99, 102, 241, 0.45); }
+    .role-badge.host { background: var(--green-soft); color: var(--green-hover); border: 1px solid var(--border-green); }
     .mod-actions-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
     .mod-mini-btn {
       padding: 2px 7px;
@@ -3936,10 +3726,6 @@
       flex-direction: column;
       gap: 2px;
       max-width: 100%;
-    }
-    html[data-theme="light"] .hub-msg-row:not(.self) .reply-quote-card {
-      background: var(--bg-sidebar);
-      border-left-color: var(--green);
     }
     .reply-quote-card strong { font-size: 10.5px; opacity: 0.92; }
     .reply-quote-card span {
@@ -4041,10 +3827,6 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 12px;
     }
-    html[data-theme="light"] .hub-msg-row:not(.self) .md-inline-code {
-      background: #e2e8f0;
-      color: #0f172a;
-    }
     .md-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; word-break: break-all; }
     .link-preview-card {
       margin-top: 7px;
@@ -4058,10 +3840,6 @@
       text-decoration: none;
       color: inherit;
       max-width: 300px;
-    }
-    html[data-theme="light"] .hub-msg-row:not(.self) .link-preview-card {
-      background: var(--bg-sidebar);
-      border-color: var(--border-strong);
     }
     .lp-host { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.75; }
     .lp-title { font-size: 12.5px; font-weight: 700; line-height: 1.3; }
@@ -4085,18 +3863,28 @@
     .vn-player {
       display: flex;
       align-items: center;
-      gap: 9px;
+      gap: 8px;
       margin-top: 6px;
       padding: 7px 10px;
       border-radius: 12px;
       background: rgba(7, 13, 10, 0.30);
       border: 1px solid rgba(255, 255, 255, 0.14);
-      min-width: 225px;
+      min-width: 210px;
+      max-width: min(320px, 72vw);
     }
-    html[data-theme="light"] .hub-msg-row:not(.self) .vn-player {
-      background: var(--bg-sidebar);
-      border-color: var(--border-strong);
+    .vn-dl-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: inherit;
+      opacity: 0.72;
+      text-decoration: none;
+      flex-shrink: 0;
     }
+    .vn-dl-btn:hover { opacity: 1; background: rgba(255, 255, 255, 0.14); }
     .vn-play-btn {
       width: 30px;
       height: 30px;
@@ -4109,10 +3897,6 @@
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
-    }
-    html[data-theme="light"] .hub-msg-row:not(.self) .vn-play-btn {
-      background: var(--green-soft);
-      color: var(--green);
     }
     .vn-bars {
       flex: 1;
@@ -4129,9 +3913,7 @@
       background: rgba(255, 255, 255, 0.32);
       transition: background 0.1s ease;
     }
-    html[data-theme="light"] .hub-msg-row:not(.self) .vn-bar { background: #cbd5e1; }
     .vn-bar.filled { background: #ffffff; }
-    html[data-theme="light"] .hub-msg-row:not(.self) .vn-bar.filled { background: var(--green); }
     .vn-speed-btn {
       padding: 2px 6px;
       border-radius: 999px;
@@ -4182,10 +3964,6 @@
       flex-direction: column;
       gap: 7px;
       min-width: 240px;
-    }
-    html[data-theme="light"] .hub-msg-row:not(.self) .chat-task-card {
-      background: var(--bg-sidebar);
-      border-color: var(--border-strong);
     }
     .chat-task-row {
       display: flex;
@@ -4339,7 +4117,6 @@
   </script>
 </head>
 <body>
-
   <div id="appToast"></div>
   <div id="reactionLayer"></div>
   <div id="remoteAudioContainer"></div>
@@ -4404,17 +4181,6 @@
       </div>
 
       <div class="auth-right">
-        <div class="auth-theme-corner" style="display:flex;align-items:center;gap:8px;">
-          <div class="accent-swatches" title="Choose accent color">
-            <button type="button" class="accent-dot-btn" data-accent-pick="emerald" title="OMN1 Emerald" style="background:#10c98f;"></button>
-            <button type="button" class="accent-dot-btn" data-accent-pick="sapphire" title="Royal Sapphire" style="background:#3b82f6;"></button>
-            <button type="button" class="accent-dot-btn" data-accent-pick="violet" title="Amethyst Violet" style="background:#8b5cf6;"></button>
-            <button type="button" class="accent-dot-btn" data-accent-pick="amber" title="Warm Amber" style="background:#f59e0b;"></button>
-          </div>
-          <button type="button" class="ctrl-btn" id="authThemeToggleBtn" title="Switch Dark / Light mode">
-            <span id="authThemeToggleLabel" style="display:inline-flex;align-items:center;gap:6px;"><svg class="ui-icon xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg> Light</span>
-          </button>
-        </div>
         <div class="brand-title"><span class="accent">OMN1</span> Teams</div>
         <div class="brand-sub" id="authSubtitle">Sign in to connect with your team</div>
 
@@ -4544,10 +4310,7 @@
         </nav>
       </div>
       <div class="nav-rail-footer">
-        <button type="button" class="rail-icon-btn" id="themeToggleBtn" title="Switch Dark / Light mode" aria-label="Toggle theme">
-          <span id="themeToggleLabel" style="display:inline-flex;align-items:center;"><svg class="ui-icon md" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg></span>
-        </button>
-        <button type="button" class="rail-avatar-btn" id="railProfileTriggerBtn" title="Account &amp; appearance">
+        <button type="button" class="rail-avatar-btn" id="railProfileTriggerBtn" title="Account">
           <div class="topbar-avatar" id="railAvatar">?</div>
           <span class="status-dot" id="railStatusDot"></span>
         </button>
@@ -4581,7 +4344,7 @@
           </select>
         </div>
         <div class="header-profile-wrap">
-          <button type="button" class="header-profile-trigger" id="headerProfileBtn" title="Account, accent color &amp; theme">
+          <button type="button" class="header-profile-trigger" id="headerProfileBtn" title="Account">
             <div class="topbar-avatar" id="topbarAvatar" style="width:28px;height:28px;font-size:11.5px;">?</div>
             <span class="header-profile-name" id="headerProfileShortName">Account</span>
             <svg class="ui-icon xs" viewBox="0 0 24 24" style="color:var(--muted);"><polyline points="6 9 12 15 18 9"/></svg>
@@ -4869,7 +4632,7 @@
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
         <div>
           <h2 style="font-size:22px;font-weight:800;letter-spacing:-0.02em;">Settings &amp; Security</h2>
-          <p style="font-size:13px;color:var(--muted);margin-top:2px;">Manage your profile, 2FA authenticator, devices, appearance, notifications, and stored data.</p>
+          <p style="font-size:13px;color:var(--muted);margin-top:2px;">Manage your profile, 2FA authenticator, devices, accessibility, notifications, and stored data.</p>
         </div>
         <button type="button" class="btn-outline-green" id="settingsExportDataBtn">
           <svg class="ui-icon xs" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Export Local Data
@@ -4926,18 +4689,10 @@
         </div>
 
         <div class="settings-card">
-          <h3><svg class="ui-icon md" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2"/></svg> Appearance &amp; Accessibility</h3>
-          <div class="settings-row">
-            <div><strong>Glass Toolbar Opacity</strong><small id="settingsGlassVal">76%</small></div>
-            <input type="range" id="settingsGlassSlider" min="35" max="98" value="76" style="width:140px;accent-color:var(--green);" />
-          </div>
+          <h3><svg class="ui-icon md" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg> Accessibility</h3>
           <div class="settings-row">
             <div><strong>Reduced Motion</strong><small>Minimize animations &amp; transitions</small></div>
             <button type="button" class="switch-btn" id="settingsReducedMotionBtn">Off</button>
-          </div>
-          <div class="settings-row">
-            <div><strong>High Contrast</strong><small>Stronger borders &amp; muted text contrast</small></div>
-            <button type="button" class="switch-btn" id="settingsHighContrastBtn">Off</button>
           </div>
           <div class="settings-row">
             <div><strong>Focus Mode</strong><small>Calmer Meetings Hub &amp; subtle chrome</small></div>
@@ -4993,12 +4748,6 @@
         <button type="button" class="ctrl-btn" id="togglePipBtn" title="Pop out Picture-in-Picture mini window" style="background:rgba(11,18,15,0.88);color:#f1f5f9;border-color:rgba(255,255,255,0.16);padding:6px 10px;">
           <svg class="ui-icon xs" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="8" height="7" rx="1" fill="currentColor"/></svg> PiP
         </button>
-        <div class="accent-swatches" title="Choose accent color">
-          <button type="button" class="accent-dot-btn" data-accent-pick="emerald" title="OMN1 Emerald" style="background:#10c98f;"></button>
-          <button type="button" class="accent-dot-btn" data-accent-pick="sapphire" title="Royal Sapphire" style="background:#3b82f6;"></button>
-          <button type="button" class="accent-dot-btn" data-accent-pick="violet" title="Amethyst Violet" style="background:#8b5cf6;"></button>
-          <button type="button" class="accent-dot-btn" data-accent-pick="amber" title="Warm Amber" style="background:#f59e0b;"></button>
-        </div>
         <button type="button" class="ctrl-btn" id="minimizeCallToChatsBtn" title="Browse Chats or Calendar while staying on the call" style="background:rgba(11,18,15,0.88);color:#f1f5f9;border-color:rgba(255,255,255,0.16);">
           <svg class="ui-icon" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Chats &amp; Workspace
         </button>
@@ -5377,8 +5126,8 @@
     </div>
 
 
-  <!-- Top-Level Profile, Accent Color & Theme Popover (Calm Header!) -->
-  <div id="profileMenuPopover" class="profile-menu-popover hidden" role="dialog" aria-label="Account and appearance">
+  <!-- Top-Level Profile Popover (Calm Header!) -->
+  <div id="profileMenuPopover" class="profile-menu-popover hidden" role="dialog" aria-label="Account">
     <div class="pmp-user-row">
       <div class="topbar-avatar" id="popoverAvatar" style="width:38px;height:38px;font-size:14px;">?</div>
       <div class="pmp-user-meta">
@@ -5387,29 +5136,8 @@
       </div>
     </div>
     <div>
-      <div class="pmp-section-label">Accent Color</div>
-      <div class="pmp-accent-grid">
-        <button type="button" class="pmp-accent-chip accent-dot-btn-sync" data-accent-pick="emerald"><span class="pmp-accent-swatch" style="background:#10c98f;"></span>OMN1</button>
-        <button type="button" class="pmp-accent-chip accent-dot-btn-sync" data-accent-pick="sapphire"><span class="pmp-accent-swatch" style="background:#3b82f6;"></span>Sapphire</button>
-        <button type="button" class="pmp-accent-chip accent-dot-btn-sync" data-accent-pick="violet"><span class="pmp-accent-swatch" style="background:#8b5cf6;"></span>Violet</button>
-        <button type="button" class="pmp-accent-chip accent-dot-btn-sync" data-accent-pick="amber"><span class="pmp-accent-swatch" style="background:#f59e0b;"></span>Amber</button>
-      </div>
-    </div>
-    <div>
-      <div class="pmp-section-label">Appearance</div>
-      <div class="pmp-theme-seg">
-        <button type="button" class="pmp-theme-opt" id="themeOptDarkBtn"><svg class="ui-icon xs" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg> Dark</button>
-        <button type="button" class="pmp-theme-opt" id="themeOptLightBtn"><svg class="ui-icon xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg> Light</button>
-      </div>
-    </div>
-    <div>
-      <div class="pmp-section-label">Glass Toolbar &amp; Motion</div>
-      <div class="glass-slider-row">
-        <span>Glass</span>
-        <input type="range" id="glassOpacitySlider" min="35" max="98" value="76" />
-        <span id="glassOpacityVal">76%</span>
-      </div>
-      <button type="button" class="ctrl-btn" id="reducedMotionToggleBtn" style="width:100%;margin-top:8px;justify-content:space-between;">
+      <div class="pmp-section-label">Accessibility</div>
+      <button type="button" class="ctrl-btn" id="reducedMotionToggleBtn" style="width:100%;justify-content:space-between;">
         <span>Reduced Motion</span><span id="reducedMotionLabel">Off</span>
       </button>
     </div>
@@ -5424,7 +5152,7 @@
     <div class="cmd-palette-box">
       <div class="cmd-palette-head">
         <svg class="ui-icon md" viewBox="0 0 24 24" style="color:var(--green);"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input id="cmdPaletteInput" type="text" placeholder="Jump to a DM, create a meeting, switch theme, or open settings..." autocomplete="off" />
+        <input id="cmdPaletteInput" type="text" placeholder="Jump to a DM, create a meeting, or open settings..." autocomplete="off" />
         <button type="button" class="ctrl-btn" id="closeCmdPaletteBtn" style="padding:3px 8px;font-size:11px;">Esc</button>
       </div>
       <div id="cmdPaletteList" class="cmd-palette-list"></div>
@@ -5716,6 +5444,7 @@
       lkBgProcessor = null;
       stopRecording(true);
       stopTranscription();
+      try { window.documentPictureInPicture?.window?.close(); } catch {}
 
       try {
         meetingPolls = [];
@@ -5935,7 +5664,7 @@
 
     function getSafeAttachmentUrl(rawUrl, kind = 'any') {
       const s = String(rawUrl || '').trim();
-      const m = /^data:([a-z0-9.+-]+\/[a-z0-9.+-]+)(;[a-z0-9\-=]+)*;base64,[A-Za-z0-9+/=\s]+$/i.exec(s);
+      const m = /^data:([a-z0-9.+-]+\/[a-z0-9.+-]+)(?:\s*;\s*[a-z0-9\-]+(?:=(?:"[^";,]+"|[a-z0-9.\-+_,]+))?)*\s*;\s*base64,[A-Za-z0-9+/=\s]+$/i.exec(s);
       if (!m) return '';
       const mime = m[1].toLowerCase();
       const blocked = [
@@ -5944,7 +5673,7 @@
       ];
       if (blocked.includes(mime)) return '';
       if (kind === 'image' && !/^image\/(png|jpe?g|gif|webp|bmp)$/.test(mime)) return '';
-      if (kind === 'audio' && !/^audio\/(webm|ogg|mp4|mpeg|wav|x-m4a)$/.test(mime)) return '';
+      if (kind === 'audio' && !/^audio\/(webm|ogg|mp4|mpeg|wav|x-wav|aac|x-aac|m4a|x-m4a|flac|3gpp|3gpp2|x-matroska)$/.test(mime)) return '';
       return s;
     }
 
@@ -6060,7 +5789,7 @@
         } else if (bgImageUrl) {
           await lkBgProcessor.switchTo({ mode: 'virtual-background', imagePath: bgImageUrl });
         } else if (mode === 'bg-gradient') {
-          // Generate royal sapphire gradient canvas image for LiveKit processor
+          // Generate OMN1 Emerald gradient canvas image for LiveKit processor
           const gCanvas = document.createElement('canvas');
           gCanvas.width = 1280;
           gCanvas.height = 720;
@@ -6637,6 +6366,7 @@
 
     // Allow users to skip Authenticator setup and use standard email login
     document.getElementById('mfaSkipToDashboardBtn')?.addEventListener('click', async () => {
+      if (!supabaseClient) return showToast('Supabase credentials are not configured yet');
       localStorage.setItem('omn1_auth_method', 'email');
       preferredAuthMethod = 'email';
       const { data: { session } } = await supabaseClient.auth.getSession();
@@ -6855,22 +6585,34 @@
       }
       let micOk = false;
       let camOk = false;
+      const prefMic = localStorage.getItem('omn1_pref_mic') || '';
+      const prefCam = localStorage.getItem('omn1_pref_cam') || '';
       if (wantMic) {
         try {
-          await targetRoom.localParticipant.setMicrophoneEnabled(true);
+          await targetRoom.localParticipant.setMicrophoneEnabled(true, prefMic ? { deviceId: { ideal: prefMic } } : undefined);
           micOk = true;
-        } catch (err) {
-          console.warn('Mobile mic enable fallback:', err);
-          showToast('Microphone blocked or busy — joined muted');
+        } catch {
+          try {
+            await targetRoom.localParticipant.setMicrophoneEnabled(true);
+            micOk = true;
+          } catch (err) {
+            console.warn('Mobile mic enable fallback:', err);
+            showToast('Microphone blocked or busy — joined muted');
+          }
         }
       }
       if (wantCam) {
         try {
-          await targetRoom.localParticipant.setCameraEnabled(true);
+          await targetRoom.localParticipant.setCameraEnabled(true, prefCam ? { deviceId: { ideal: prefCam } } : undefined);
           camOk = true;
-        } catch (err) {
-          console.warn('Mobile cam enable fallback:', err);
-          showToast('Camera blocked or unavailable — joined audio-only');
+        } catch {
+          try {
+            await targetRoom.localParticipant.setCameraEnabled(true);
+            camOk = true;
+          } catch (err) {
+            console.warn('Mobile cam enable fallback:', err);
+            showToast('Camera blocked or unavailable — joined audio-only');
+          }
         }
       }
       return { mic: micOk, cam: camOk };
@@ -7535,6 +7277,10 @@
       clearInterval(timerInterval);
       if (room) { await room.disconnect(); room = null; window.room = null; }
       resetMeetingState();
+      if (window._restoreCamAfterVoiceCall) {
+        camEnabled = true;
+        window._restoreCamAfterVoiceCall = false;
+      }
       document.getElementById('muteAllBtn')?.classList.remove('hidden');
       document.getElementById('lockRoomBtn')?.classList.remove('hidden');
       document.getElementById('toggleChatBtn')?.classList.remove('hidden');
@@ -7552,6 +7298,7 @@
 
     async function handleLogout() {
       clearInterval(timerInterval);
+      try { if (typeof cancelActiveVoiceNote === 'function') cancelActiveVoiceNote(true); } catch {}
       try { if (room) { await room.disconnect(); room = null; window.room = null; } } catch {}
       try { await supabaseClient.auth.signOut(); } catch {}
       resetMeetingState();
@@ -7801,39 +7548,13 @@
       return chatState.threads.find((t) => t.id === chatState.activeId) || chatState.threads[0] || null;
     }
 
-    // ---- Theme Switcher (Dark Graphite <-> Light Alabaster) ----
-    function applyAppTheme(mode) {
-      const next = mode === 'light' ? 'light' : 'dark';
-      document.documentElement.setAttribute('data-theme', next);
-      try { localStorage.setItem('omn1_theme', next); } catch {}
-      const labelText = next === 'dark' ? '☀️ Light' : '🌙 Dark';
-      const l1 = document.getElementById('themeToggleLabel');
-      const l2 = document.getElementById('authThemeToggleLabel');
-      if (l1) l1.textContent = labelText;
-      if (l2) l2.textContent = labelText;
+    // ---- Locked OMN1 Obsidian & Emerald Dark Palette ----
+    document.documentElement.setAttribute('data-theme', 'dark');
+    try { localStorage.removeItem('omn1_theme'); } catch {}
+    {
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', next === 'dark' ? '#080d0b' : '#f3f7f5');
+      if (meta) meta.setAttribute('content', '#080d0b');
     }
-    function toggleAppTheme() {
-      const cur = document.documentElement.getAttribute('data-theme') || 'dark';
-      applyAppTheme(cur === 'dark' ? 'light' : 'dark');
-    }
-    function applyAppAccent(accentName) {
-      const allowed = ['emerald', 'sapphire', 'violet', 'amber'];
-      const next = allowed.includes(accentName) ? accentName : 'emerald';
-      document.documentElement.setAttribute('data-accent', next);
-      try { localStorage.setItem('omn1_accent', next); } catch {}
-      document.querySelectorAll('.accent-dot-btn[data-accent-pick]').forEach((b) => {
-        b.classList.toggle('active', b.getAttribute('data-accent-pick') === next);
-      });
-    }
-    applyAppTheme(localStorage.getItem('omn1_theme') || 'dark');
-    applyAppAccent(localStorage.getItem('omn1_accent') || 'emerald');
-    document.getElementById('themeToggleBtn')?.addEventListener('click', toggleAppTheme);
-    document.getElementById('authThemeToggleBtn')?.addEventListener('click', toggleAppTheme);
-    document.querySelectorAll('.accent-dot-btn[data-accent-pick]').forEach((btn) => {
-      btn.addEventListener('click', () => applyAppAccent(btn.getAttribute('data-accent-pick')));
-    });
 
     // ---- Non-Hanging Auth Session Cache & Timeout Guard ----
     let cachedAuthSession = null;
@@ -8033,7 +7754,7 @@
             previewHtml = `<span style="color:var(--amber);font-weight:600;">Draft: </span>${escapeHtml(chatState.drafts[t.id])}`;
           } else if (last) {
             const tickHtml = isLastSelf && typeof buildSidebarTickSvg === 'function' ? buildSidebarTickSvg(last) : '';
-            previewHtml = `${tickHtml}${escapeHtml(last.file?.isPoll ? `Poll: ${last.file.question}` : (last.text || ''))}`;
+            previewHtml = `${tickHtml}${escapeHtml(last.file?.isPoll ? `Poll: ${last.file.question}` : (last.file?.isAudio ? (last.file.duration ? `Voice note (${Math.floor(last.file.duration / 60)}:${String(Math.floor(last.file.duration % 60)).padStart(2, '0')})` : 'Voice note') : (last.text || '')))}`;
           } else {
             previewHtml = 'No messages yet';
           }
@@ -8341,14 +8062,21 @@
             const safeAudUrl = getSafeAttachmentUrl(m.file.dataUrl, 'audio');
             if (safeAudUrl) {
               if (typeof buildVoiceNotePlayerDom === 'function') {
-                fBox.appendChild(buildVoiceNotePlayerDom(safeAudUrl, m.id));
+                fBox.appendChild(buildVoiceNotePlayerDom(safeAudUrl, m.id, m.file.duration, m.file.name));
               } else {
                 fBox.className = 'voice-note-player';
                 const audEl = document.createElement('audio');
                 audEl.controls = true;
+                audEl.setAttribute('playsinline', '');
                 audEl.src = safeAudUrl;
                 fBox.appendChild(audEl);
               }
+            } else if (m.file._deferred) {
+              fBox.style.cssText = 'font-size:12px;opacity:0.8;';
+              fBox.textContent = 'Loading voice note...';
+            } else {
+              fBox.style.cssText = 'font-size:12px;opacity:0.8;';
+              fBox.textContent = 'Voice note unavailable (unsupported audio format).';
             }
           } else {
             const safeFileUrl = getSafeAttachmentUrl(m.file.dataUrl, 'any');
@@ -8565,6 +8293,11 @@
             imgEl.src = safeUrl;
             imgEl.alt = m.file.name || 'Image';
             card.appendChild(imgEl);
+          } else if (m.file.isAudio) {
+            const iconDiv = document.createElement('div');
+            iconDiv.style.cssText = 'font-size:32px;text-align:center;padding:24px 0;';
+            iconDiv.innerHTML = '<svg class="ui-icon xl" viewBox="0 0 24 24" style="color:var(--green);"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>';
+            card.appendChild(iconDiv);
           } else {
             const iconDiv = document.createElement('div');
             iconDiv.style.cssText = 'font-size:32px;text-align:center;padding:24px 0;';
@@ -8584,7 +8317,7 @@
 
           const dlLink = document.createElement('a');
           dlLink.href = safeUrl;
-          dlLink.download = m.file.name || 'download';
+          dlLink.download = (typeof getAttachmentDownloadName === 'function' ? getAttachmentDownloadName(m.file, safeUrl) : (m.file.name || 'download'));
           dlLink.style.cssText = 'color:var(--green);font-size:11.5px;';
           dlLink.style.cssText = 'color:var(--green);font-size:11.5px;display:inline-flex;align-items:center;gap:4px;font-weight:600;text-decoration:none;'; dlLink.innerHTML = '<svg class="ui-icon xs" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Download';
           card.appendChild(dlLink);
@@ -8698,7 +8431,9 @@
         .on(
           'postgres_changes',
           { event: 'INSERT', schema: 'public', table: 'chat_threads' },
-          () => {
+          (payload) => {
+            const newId = payload?.new?.id;
+            if (newId && chatState.threads.some((t) => t.id === newId)) return;
             loadChatThreadsFromSupabase();
           }
         )
@@ -8720,36 +8455,63 @@
         .subscribe();
     }
 
+    let _threadsFetchInFlight = null;
+
     async function loadChatThreadsFromSupabase() {
       if (!supabaseClient) return;
-      try {
-        const sess = cachedAuthSession || (await withTimeout(supabaseClient.auth.getSession(), 3500)).data?.session;
-        if (!sess?.user) return;
-        cachedAuthSession = sess;
-        const myEmail = (sess.user.email || '').toLowerCase();
-        const myPrefix = myEmail.split('@')[0];
+      if (_threadsFetchInFlight) return _threadsFetchInFlight;
 
-        const [threadsRes, profilesRes] = await Promise.all([
-          supabaseClient.from('chat_threads').select('*').order('created_at', { ascending: false }),
-          supabaseClient.from('profiles').select('email, display_name').limit(1000),
-        ]);
+      _threadsFetchInFlight = (async () => {
+        try {
+          const sess = cachedAuthSession || (await withTimeout(supabaseClient.auth.getSession(), 3500)).data?.session;
+          if (!sess?.user) return;
+          cachedAuthSession = sess;
+          const myEmail = (sess.user.email || '').toLowerCase();
+          const myPrefix = myEmail.split('@')[0];
 
-        if (threadsRes.error) {
-          console.warn('Direct Supabase threads load error:', threadsRes.error.message);
-          return;
-        }
+          const threadsRes = await withTimeout(
+            supabaseClient
+              .from('chat_threads')
+              .select('*')
+              .order('created_at', { ascending: false })
+              .limit(100),
+            8000,
+            'Loading chats timed out'
+          );
 
-        const profileNameByEmail = new Map();
-        if (Array.isArray(profilesRes.data)) {
-          profilesRes.data.forEach((p) => {
-            if (p?.email) {
-              profileNameByEmail.set(p.email.toLowerCase(), p.display_name || p.email.split('@')[0]);
-            }
-          });
-        }
+          if (threadsRes.error) {
+            console.warn('Direct Supabase threads load error:', threadsRes.error.message);
+            showToast('Could not load chats — please retry.');
+            return;
+          }
 
-        const rows = threadsRes.data;
-        if (Array.isArray(rows)) {
+          const rows = threadsRes.data || [];
+          const otherEmails = Array.from(
+            new Set(
+              rows
+                .flatMap((t) => (Array.isArray(t.members) ? t.members : []))
+                .map((e) => String(e).toLowerCase())
+                .filter((e) => e && e !== myEmail)
+            )
+          );
+
+          const profilesRes = otherEmails.length
+            ? await withTimeout(
+                supabaseClient.from('profiles').select('email, display_name').in('email', otherEmails),
+                5000,
+                'Profiles lookup timed out'
+              ).catch(() => ({ data: [] }))
+            : { data: [] };
+
+          const profileNameByEmail = new Map();
+          if (Array.isArray(profilesRes.data)) {
+            profilesRes.data.forEach((p) => {
+              if (p?.email) {
+                profileNameByEmail.set(p.email.toLowerCase(), p.display_name || p.email.split('@')[0]);
+              }
+            });
+          }
+
           rows.forEach((remote) => {
             const isDm = (remote.type || 'dm') === 'dm';
             const otherEmail = (remote.members || []).find((e) => String(e).toLowerCase() !== myEmail) || '';
@@ -8789,65 +8551,87 @@
             applyThreadPrefs(threadObj);
             chatState.threads.push(threadObj);
           });
+
           if (!chatState.activeId && chatState.threads.length > 0) {
             chatState.activeId = chatState.threads[0].id;
             loadMessagesForThread(chatState.threads[0]);
           }
+          subscribeToChatRealtime();
+        } catch (err) {
+          console.warn('loadChatThreadsFromSupabase warning:', err);
+          showToast(err?.message || 'Chats took too long to load');
+        } finally {
+          _threadsFetchInFlight = null;
           renderChatSidebar();
           renderActiveChat();
         }
-        subscribeToChatRealtime();
-      } catch (err) {
-        console.warn('loadChatThreadsFromSupabase warning:', err);
-      }
+      })();
+
+      return _threadsFetchInFlight;
     }
 
     async function loadMessagesForThread(thread) {
       if (!thread || !thread.isCloud || !supabaseClient) return;
+      if (thread._loadingMsgs && thread._loadStartedAt && Date.now() - thread._loadStartedAt < 8500) {
+        return;
+      }
+      thread._loadStartedAt = Date.now();
       if (!(thread.messages || []).length && typeof renderMessageSkeleton === 'function') {
         thread._loadingMsgs = true;
         if (thread.id === chatState.activeId) renderMessageSkeleton();
       }
       try {
-        const { data: rows, error } = await supabaseClient
-          .from('chat_messages')
-          .select('*')
-          .eq('thread_id', thread.id)
-          .order('created_at', { ascending: true });
+        const { data: rows, error } = await withTimeout(
+          supabaseClient
+            .from('chat_messages')
+            .select('*')
+            .eq('thread_id', thread.id)
+            .order('created_at', { ascending: false })
+            .limit(80),
+          8000,
+          'Loading messages timed out'
+        );
 
         if (error) {
           console.warn('Direct Supabase messages load error:', error.message);
+          showToast('Could not load chat messages yet — please retry.');
           return;
         }
         if (Array.isArray(rows)) {
           const savedReminders = loadChatUiPrefs().reminders || {};
-          thread.messages = rows.map((row) => ({
-            id: row.id,
-            sender: row.sender_name || row.sender_email || 'Member',
-            sender_email: row.sender_email || '',
-            text: row.text || '',
-            time: formatMsgTime(row.created_at),
-            created_at: row.created_at || new Date().toISOString(),
-            delivered_at: row.delivered_at || row.created_at || null,
-            read_by: row.read_by && typeof row.read_by === 'object' ? row.read_by : {},
-            reactions: row.reactions || {},
-            edited: Boolean(row.reactions?._edited),
-            file: row.file_data || null,
-            reply_to: row.reply_to || null,
-            is_silent: Boolean(row.is_silent),
-            expires_at: row.expires_at || null,
-            reminder: savedReminders[row.id] || null,
-          })).filter((msg) => !msg.expires_at || new Date(msg.expires_at).getTime() > Date.now());
-          thread._loadingMsgs = false;
-          renderChatSidebar();
-          renderActiveChat();
+          thread.messages = rows
+            .slice()
+            .reverse()
+            .map((row) => ({
+              id: row.id,
+              sender: row.sender_name || row.sender_email || 'Member',
+              sender_email: row.sender_email || '',
+              text: row.text || '',
+              time: formatMsgTime(row.created_at),
+              created_at: row.created_at || new Date().toISOString(),
+              delivered_at: row.delivered_at || row.created_at || null,
+              read_by: row.read_by && typeof row.read_by === 'object' ? row.read_by : {},
+              reactions: row.reactions || {},
+              edited: Boolean(row.reactions?._edited),
+              file: row.file_data || null,
+              reply_to: row.reply_to || null,
+              is_silent: Boolean(row.is_silent),
+              expires_at: row.expires_at || null,
+              reminder: savedReminders[row.id] || null,
+            }))
+            .filter((msg) => !msg.expires_at || new Date(msg.expires_at).getTime() > Date.now());
           if (typeof isActivelyViewingThread === 'function' && isActivelyViewingThread(thread.id)) {
             markThreadAsRead(thread);
           }
         }
       } catch (err) {
-        thread._loadingMsgs = false;
         console.warn('loadMessagesForThread warning:', err);
+        showToast(err?.message || 'Chat messages took too long to load');
+      } finally {
+        thread._loadingMsgs = false;
+        thread._loadStartedAt = 0;
+        renderChatSidebar();
+        if (thread.id === chatState.activeId) renderActiveChat();
       }
     }
 
@@ -9300,7 +9084,7 @@
         try {
           const { data: rpcRes, error: rpcErr } = await withTimeout(
             supabaseClient.rpc('create_or_get_dm', { p_target_email: email }),
-            6000,
+            4000,
             'Database lookup timed out'
           );
           if (!rpcErr && rpcRes && typeof rpcRes === 'object') {
@@ -9326,30 +9110,36 @@
               supabaseClient
                 .from('profiles')
                 .select('id, email, display_name, avatar_url')
-                .ilike('email', email)
+                .eq('email', email)
                 .maybeSingle(),
-              4500
+              4000
             );
             if (!profErr && profRow?.id && myEmail) {
               const members = [myEmail, email].sort();
               const dmKey = `dm:${members.join('|')}`;
               displayName = profRow.display_name || email.split('@')[0];
 
-              const { data: existingDm } = await supabaseClient
-                .from('chat_threads')
-                .select('*')
-                .eq('dm_key', dmKey)
-                .maybeSingle();
+              const { data: existingDm } = await withTimeout(
+                supabaseClient
+                  .from('chat_threads')
+                  .select('*')
+                  .eq('dm_key', dmKey)
+                  .maybeSingle(),
+                4000
+              );
 
               if (existingDm?.id) {
                 remote = existingDm;
                 usedRpc = true;
               } else {
-                const { data: insertedDm, error: insDmErr } = await supabaseClient
-                  .from('chat_threads')
-                  .insert({ dm_key: dmKey, name: displayName, type: 'dm', members })
-                  .select()
-                  .single();
+                const { data: insertedDm, error: insDmErr } = await withTimeout(
+                  supabaseClient
+                    .from('chat_threads')
+                    .insert({ dm_key: dmKey, name: displayName, type: 'dm', members })
+                    .select()
+                    .single(),
+                  4000
+                );
                 if (!insDmErr && insertedDm?.id) {
                   remote = insertedDm;
                   usedRpc = true;
@@ -9417,6 +9207,9 @@
             id: remote.id,
             name: displayName,
             email,
+            members: Array.isArray(remote.members)
+              ? remote.members.map((x) => String(x).toLowerCase())
+              : [myEmail, email].filter(Boolean),
             type: 'dm',
             section: 'Direct Messages',
             pinnedMessageId: remote.pinned_message_id || null,
@@ -9580,7 +9373,6 @@
           [0, 15, 30, 45].forEach((m) => {
             const q = document.createElement('div');
             q.className = 'tcal-quarter';
-            const padM = String(m).padStart(2, '0');
             const label = m === 0 ? `${h}:00` : m === 15 ? `${h}:15 (quarter past)` : m === 30 ? `${h}:30 (half past)` : `${h}:45 (quarter to)`;
             q.title = `Click to schedule at ${label}`;
             q.addEventListener('click', () => {
@@ -9632,7 +9424,7 @@
         : calendarMeetings.map((m) => ({ meeting: m, date: new Date(m.start_time) }));
       for (const { meeting: m, date: occDt } of todayOccs) {
         if (!m?.room_code || isNaN(occDt.getTime())) continue;
-        const occKey = `${m.id || m.room_code}:${occDt.toISOString().slice(0, 10)}`;
+        const occKey = `${m.id || m.room_code}:${typeof getChatDateKey === 'function' ? getChatDateKey(occDt.toISOString()) : occDt.toLocaleDateString('en-CA')}`;
         if (notifiedMeetingIds.has(occKey)) continue;
         // Trigger popup from 1 min before start up to 15 mins after start
         const diffMin = (now - occDt.getTime()) / 60000;
@@ -9698,6 +9490,7 @@
       const isoStart = new Date(startTime).toISOString();
 
       try {
+        if (!supabaseClient) return showToast('Supabase credentials are not configured yet');
         const { data: { session } } = await supabaseClient.auth.getSession();
         let created = {
           id: `local-${Date.now()}`,
@@ -9758,6 +9551,7 @@
 
     // Wire Calendar topbar tab & hide it on Meetings/Chats clicks
     document.getElementById('navCalendarBtn')?.addEventListener('click', async () => {
+      if (!supabaseClient) return showToast('Supabase credentials are not configured yet');
       const { data: { session } } = await supabaseClient.auth.getSession();
       if (!session?.user || isGuestMode) return showToast('Sign in to access Calendar');
       document.getElementById('navCalendarBtn')?.classList.add('active');
@@ -9886,38 +9680,6 @@
     let vnChunks = [];
     let vnRecording = false;
     let vnStream = null;
-
-    document.getElementById('chatVoiceNoteBtn')?.addEventListener('click', async () => {
-      const btn = document.getElementById('chatVoiceNoteBtn');
-      if (vnRecording) {
-        if (vnRecorder && vnRecorder.state !== 'inactive') vnRecorder.stop();
-        vnRecording = false;
-        if (btn) btn.classList.remove('recording');
-        return;
-      }
-      try {
-        vnStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        vnChunks = [];
-        vnRecorder = new MediaRecorder(vnStream);
-        vnRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) vnChunks.push(e.data); };
-        vnRecorder.onstop = () => {
-          vnStream?.getTracks().forEach((t) => t.stop());
-          const blob = new Blob(vnChunks, { type: 'audio/webm' });
-          const reader = new FileReader();
-          reader.onload = () => {
-            sendHubMessage({ name: 'Voice note', isImage: false, isAudio: true, dataUrl: String(reader.result || '') });
-            showToast('Voice note sent!');
-          };
-          reader.readAsDataURL(blob);
-        };
-        vnRecorder.start();
-        vnRecording = true;
-        if (btn) btn.classList.add('recording');
-        showToast('Recording voice note... click 🎙️ again to send');
-      } catch {
-        showToast('Microphone permission needed for voice notes');
-      }
-    });
 
     // 6. Live Polls in Meetings
     let meetingPolls = [];
@@ -10752,12 +10514,6 @@
       });
     });
 
-    // Wire newly added accent swatches inside #meetingScreen topbar
-    document.querySelectorAll('.meeting-stage-topbar .accent-dot-btn[data-accent-pick]').forEach((btn) => {
-      btn.addEventListener('click', () => applyAppAccent(btn.getAttribute('data-accent-pick')));
-    });
-    applyAppAccent(localStorage.getItem('omn1_accent') || 'emerald');
-
     function updateRailUnreadBadge() {
       const total = chatState.threads.reduce(
         (sum, t) => sum + (!t.muted && !t.blocked ? Number(t.unread || 0) : 0),
@@ -10780,16 +10536,20 @@
       if (p) p.textContent = 'Meetings Hub';
     });
     document.getElementById('navChatsBtn')?.addEventListener('click', () => {
-      const p = document.getElementById('topbarSectionPill');
-      if (p) p.textContent = 'Team Chats';
       setTimeout(() => {
+        if (document.getElementById('chatsHubView')?.classList.contains('hidden')) return;
+        const p = document.getElementById('topbarSectionPill');
+        if (p) p.textContent = 'Team Chats';
         const active = getActiveThread();
         if (active && isActivelyViewingThread(active.id)) markThreadAsRead(active);
       }, 150);
     });
     document.getElementById('navCalendarBtn')?.addEventListener('click', () => {
-      const p = document.getElementById('topbarSectionPill');
-      if (p) p.textContent = 'Calendar & Schedule';
+      setTimeout(() => {
+        if (document.getElementById('calendarHubView')?.classList.contains('hidden')) return;
+        const p = document.getElementById('topbarSectionPill');
+        if (p) p.textContent = 'Calendar & Schedule';
+      }, 150);
     });
 
     // Live Call Multitasking Bar
@@ -10998,24 +10758,31 @@
       }
 
       if (popupMeta.threadId) {
-        const targetThread = chatState.threads.find((t) => t.id === popupMeta.threadId);
-        if (targetThread) {
-          await sendHubMessage(null, targetThread, text);
-        } else {
-          await callChatApi({ action: 'send_message', thread_id: popupMeta.threadId, text });
-          loadChatThreadsFromSupabase().catch(() => {});
-          broadcastGlobalSignal('incoming_message', {
-            id: generateUuidV4(),
-            thread_id: popupMeta.threadId,
-            sender_name: currentUserName,
-            sender_email: getMyCurrentIdentity().email,
-            text,
-            created_at: new Date().toISOString(),
-          });
+        try {
+          const targetThread = chatState.threads.find((t) => t.id === popupMeta.threadId);
+          if (targetThread) {
+            await sendHubMessage(null, targetThread, text);
+          } else {
+            const apiRes = await callChatApi({ action: 'send_message', thread_id: popupMeta.threadId, text });
+            const msgId = apiRes?.message?.id || generateUuidV4();
+            seenNotificationIds.add(msgId);
+            loadChatThreadsFromSupabase().catch(() => {});
+            broadcastGlobalSignal('incoming_message', {
+              id: msgId,
+              thread_id: popupMeta.threadId,
+              sender_name: currentUserName,
+              sender_email: getMyCurrentIdentity().email,
+              text,
+              created_at: apiRes?.message?.created_at || new Date().toISOString(),
+              is_silent: Boolean(apiRes?.message?.is_silent),
+            });
+          }
+          input.value = '';
+          hideChatMessagePopup();
+          showToast('Quick reply sent!');
+        } catch (err) {
+          showToast(err?.message || 'Could not send quick reply');
         }
-        input.value = '';
-        hideChatMessagePopup();
-        showToast('Quick reply sent!');
       }
     }
 
@@ -11131,7 +10898,7 @@
         if (existingMsg) {
           existingMsg.pending = false;
           existingMsg.time = formatMsgTime(row.created_at);
-          if (row.file_data) existingMsg.file = row.file_data;
+          if (row.file_data && !row.file_data._deferred) existingMsg.file = row.file_data;
           renderChatSidebar();
           if (thread.id === chatState.activeId) renderActiveChat();
           return;
@@ -11171,6 +10938,24 @@
         }
         renderChatSidebar();
         if (thread.id === chatState.activeId) renderActiveChat();
+        if (row.file_data?._deferred && supabaseClient) {
+          supabaseClient
+            .from('chat_messages')
+            .select('id, file_data')
+            .eq('id', row.id)
+            .maybeSingle()
+            .then(({ data: fullRow }) => {
+              if (fullRow?.file_data) {
+                const target = (thread.messages || []).find((m) => m.id === row.id);
+                if (target) {
+                  target.file = fullRow.file_data;
+                  renderChatSidebar();
+                  if (thread.id === chatState.activeId) renderActiveChat();
+                }
+              }
+            })
+            .catch(() => {});
+        }
       } else {
         loadChatThreadsFromSupabase().catch(() => {});
       }
@@ -11204,7 +10989,7 @@
       }
 
       // Pop out EVERYWHERE in the app — Meetings, Chats, Calendar, Modals, AND during Live Video/Voice Calls!
-      const preview = fd?.isPoll ? `📊 Poll: ${fd.question}` : fd?.isTaskList ? `Action Items: ${fd.title || 'Tasks'}` : msgText;
+      const preview = fd?.isPoll ? `📊 Poll: ${fd.question}` : fd?.isTaskList ? `Action Items: ${fd.title || 'Tasks'}` : fd?.isAudio ? 'Voice note' : msgText;
       if (!row.is_silent) {
         showChatMessagePopup(senderLabel, preview, row.thread_id, { source: 'hub', silent: Boolean(row.is_silent) });
       }
@@ -11288,17 +11073,22 @@
     const _origSendHubMessage = sendHubMessage;
     sendHubMessage = async function (filePayload = null, overrideThread = null, overrideText = null, opts = {}) {
       const targetThread = overrideThread || getActiveThread();
+      const prevLastId = targetThread?.messages?.length ? targetThread.messages[targetThread.messages.length - 1]?.id : null;
       const inputEl = document.getElementById('hubChatInput');
       const previewTxt = overrideText !== null ? String(overrideText).trim() : (inputEl?.value?.trim() || '');
       await _origSendHubMessage(filePayload, overrideThread, overrideText, opts);
       if (targetThread) {
         const lastMsg = (targetThread.messages || [])[targetThread.messages.length - 1];
-        if (lastMsg && !lastMsg.failed) {
+        if (lastMsg && lastMsg.id !== prevLastId && !lastMsg.failed) {
           seenNotificationIds.add(lastMsg.id);
           const myEm = getMyCurrentIdentity().email;
           const targetEmails = (targetThread.members || []).length
             ? targetThread.members.filter((e) => e && e.toLowerCase() !== myEm)
             : (targetThread.email && targetThread.email.includes('@') ? [String(targetThread.email).toLowerCase()] : []);
+          const rawFile = lastMsg.file || filePayload || null;
+          const bcastFile = (rawFile?.dataUrl && rawFile.dataUrl.length > 100000)
+            ? { isAudio: Boolean(rawFile.isAudio), isImage: Boolean(rawFile.isImage), name: rawFile.name || 'Attachment', duration: rawFile.duration || 0, _deferred: true }
+            : rawFile;
           broadcastGlobalSignal('incoming_message', {
             id: lastMsg.id,
             thread_id: targetThread.id,
@@ -11306,15 +11096,16 @@
             sender_email: myEm,
             sender_name: currentUserName,
             text: lastMsg.text || previewTxt,
-            file_data: lastMsg.file || filePayload || null,
+            file_data: bcastFile,
             reply_to: lastMsg.reply_to || null,
             is_silent: Boolean(lastMsg.is_silent),
             expires_at: lastMsg.expires_at || null,
             created_at: lastMsg.created_at || new Date().toISOString(),
             targetEmails,
           });
+          const pushBody = rawFile?.isAudio ? 'Sent a voice note' : (lastMsg.text || previewTxt || 'Sent an attachment');
           if (!lastMsg.is_silent && targetEmails.length && typeof sendBackgroundPushNotification === 'function') {
-            sendBackgroundPushNotification(targetEmails, currentUserName, lastMsg.text || previewTxt || 'Sent an attachment', {
+            sendBackgroundPushNotification(targetEmails, currentUserName, pushBody, {
               url: `/?tab=chats&thread=${encodeURIComponent(targetThread.id)}`,
               tag: targetThread.id,
               isCall: Boolean(filePayload?.isCallInvite),
@@ -11360,6 +11151,7 @@
         sendHubMessage(callPayload, thread, callText).catch(() => {});
       }
 
+      window._restoreCamAfterVoiceCall = mode === 'voice';
       camEnabled = mode !== 'voice';
       micEnabled = true;
       await joinRoom(slug);
@@ -11452,6 +11244,7 @@
           <span>${count} (${pct}%)</span>
         `;
         btn.addEventListener('click', async () => {
+          const snapshot = JSON.parse(JSON.stringify(fd));
           opts.forEach((o, i) => {
             const prev = Array.isArray(o.voters) ? o.voters.filter((v) => String(v).toLowerCase() !== myEmail) : [];
             o.voters = i === idx && myEmail ? [...prev, myEmail] : prev;
@@ -11472,6 +11265,8 @@
                 renderActiveChat();
               }
             } catch (err) {
+              msgObj.file = snapshot;
+              renderActiveChat();
               showToast(err.message || 'Could not sync poll vote');
             }
           }
@@ -11842,42 +11637,9 @@
 
     // =========================================================================
     // OMN1 TEAMS v6.5.0 — DOUBLE TICKS / READ RECEIPTS, LIVE RECORDING INDICATORS,
-    // PROFILE & APPEARANCE POPOVER, SVG THEME ICONS & DATE GROUPING HELPERS
+    // PROFILE POPOVER & DATE GROUPING HELPERS
     // =========================================================================
-    const THEME_ICONS = {
-      sun: '<svg class="ui-icon md" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>',
-      moon: '<svg class="ui-icon md" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
-    };
-
-    // Upgrade applyAppTheme to use crisp SVG icons & segmented Dark/Light toggles
-    const _origApplyAppTheme = applyAppTheme;
-    applyAppTheme = function (mode) {
-      const next = mode === 'light' ? 'light' : 'dark';
-      _origApplyAppTheme(next);
-      const railThemeLbl = document.getElementById('themeToggleLabel');
-      if (railThemeLbl) railThemeLbl.innerHTML = next === 'dark' ? THEME_ICONS.sun : THEME_ICONS.moon;
-      const authThemeLbl = document.getElementById('authThemeToggleLabel');
-      if (authThemeLbl) {
-        authThemeLbl.innerHTML = next === 'dark'
-          ? '<svg class="ui-icon xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg> Light'
-          : '<svg class="ui-icon xs" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg> Dark';
-      }
-      document.getElementById('themeOptDarkBtn')?.classList.toggle('active', next === 'dark');
-      document.getElementById('themeOptLightBtn')?.classList.toggle('active', next === 'light');
-    };
-
-    // Upgrade applyAppAccent to sync Profile Popover chips too
-    const _origApplyAppAccent = applyAppAccent;
-    applyAppAccent = function (accentName) {
-      const allowed = ['emerald', 'sapphire', 'violet', 'amber'];
-      const next = allowed.includes(accentName) ? accentName : 'emerald';
-      _origApplyAppAccent(next);
-      document.querySelectorAll('.pmp-accent-chip[data-accent-pick]').forEach((chip) => {
-        chip.classList.toggle('active', chip.getAttribute('data-accent-pick') === next);
-      });
-    };
-
-    // Wire Profile & Appearance Popover + Rail Bottom Controls
+    // Wire Profile Popover + Rail Bottom Controls
     const profileMenuPopover = document.getElementById('profileMenuPopover');
     function toggleProfilePopover(e) {
       e?.stopPropagation?.();
@@ -11889,19 +11651,10 @@
     document.getElementById('railProfileTriggerBtn')?.addEventListener('click', toggleProfilePopover);
     document.getElementById('railBrandHomeBtn')?.addEventListener('click', () => document.getElementById('navMeetingsBtn')?.click());
     document.getElementById('railLogoutBtn')?.addEventListener('click', handleLogout);
-    document.getElementById('themeOptDarkBtn')?.addEventListener('click', () => applyAppTheme('dark'));
-    document.getElementById('themeOptLightBtn')?.addEventListener('click', () => applyAppTheme('light'));
-    document.querySelectorAll('.pmp-accent-chip[data-accent-pick]').forEach((btn) => {
-      btn.addEventListener('click', () => applyAppAccent(btn.getAttribute('data-accent-pick')));
-    });
     profileMenuPopover?.addEventListener('click', (e) => e.stopPropagation());
     document.addEventListener('click', () => {
       profileMenuPopover?.classList.add('hidden');
     });
-
-    // Apply initial theme & accent UI state immediately
-    applyAppTheme(localStorage.getItem('omn1_theme') || 'dark');
-    applyAppAccent(localStorage.getItem('omn1_accent') || 'emerald');
 
     // Sync profile popover name & avatar whenever signed in
     const _origUpdateAvatarPrev = updateLobbyAvatarPreview;
@@ -12479,18 +12232,6 @@
 
     ensureChatRecChannel();
 
-    // Broadcast when local user starts/stops recording a chat Voice Note
-    let _prevVnRecording = false;
-    document.getElementById('chatVoiceNoteBtn')?.addEventListener('click', () => {
-      const thr = getActiveThread();
-      setTimeout(() => {
-        if (vnRecording !== _prevVnRecording) {
-          _prevVnRecording = vnRecording;
-          if (thr) broadcastChatRecording(thr, vnRecording, 'voice');
-        }
-      }, 120);
-    });
-
     // Ensure profileMenuPopover participates in Mobile Back Navigation
     const _origHasOpenMenu = hasOpenFloatingMenu;
     hasOpenFloatingMenu = function () {
@@ -12515,24 +12256,9 @@
       } catch {}
     }
 
-    // ---- (#1 & #20) Appearance: Glass Opacity, Reduced Motion, High Contrast, Focus Mode ----
-    function applyGlassOpacity(pct) {
-      const clamped = Math.max(35, Math.min(98, Number(pct) || 76));
-      const frac = (clamped / 100).toFixed(2);
-      document.documentElement.style.setProperty('--glass-opacity', frac);
-      try { localStorage.setItem('omn1_glass_opacity', frac); } catch {}
-      ['glassOpacitySlider', 'settingsGlassSlider'].forEach((id) => {
-        const el = document.getElementById(id);
-        if (el) el.value = String(clamped);
-      });
-      ['glassOpacityVal', 'settingsGlassVal'].forEach((id) => {
-        const el = document.getElementById(id);
-        if (el) el.textContent = `${clamped}%`;
-      });
-    }
-
+    // ---- (#1 & #20) Accessibility: Reduced Motion & Focus Mode ----
     function applyBoolPref(key, attrName, enabled, btnIds = [], labelId = '') {
-      if (enabled) document.documentElement.setAttribute(attrName, attrName === 'data-motion' ? 'reduced' : (attrName === 'data-contrast' ? 'high' : 'on'));
+      if (enabled) document.documentElement.setAttribute(attrName, attrName === 'data-motion' ? 'reduced' : 'on');
       else document.documentElement.removeAttribute(attrName);
       try { localStorage.setItem(key, enabled ? '1' : '0'); } catch {}
       btnIds.forEach((id) => {
@@ -12548,15 +12274,9 @@
       }
     }
 
-    const initGlassPct = Math.round((parseFloat(localStorage.getItem('omn1_glass_opacity')) || 0.76) * 100);
-    applyGlassOpacity(initGlassPct);
     applyBoolPref('omn1_reduced_motion', 'data-motion', localStorage.getItem('omn1_reduced_motion') === '1', ['settingsReducedMotionBtn'], 'reducedMotionLabel');
-    applyBoolPref('omn1_high_contrast', 'data-contrast', localStorage.getItem('omn1_high_contrast') === '1', ['settingsHighContrastBtn']);
     applyBoolPref('omn1_focus_mode', 'data-focus', localStorage.getItem('omn1_focus_mode') === '1', ['settingsFocusModeBtn']);
 
-    ['glassOpacitySlider', 'settingsGlassSlider'].forEach((id) => {
-      document.getElementById(id)?.addEventListener('input', (e) => applyGlassOpacity(e.target.value));
-    });
     document.getElementById('reducedMotionToggleBtn')?.addEventListener('click', () => {
       const next = localStorage.getItem('omn1_reduced_motion') !== '1';
       applyBoolPref('omn1_reduced_motion', 'data-motion', next, ['settingsReducedMotionBtn'], 'reducedMotionLabel');
@@ -12564,10 +12284,6 @@
     document.getElementById('settingsReducedMotionBtn')?.addEventListener('click', () => {
       const next = localStorage.getItem('omn1_reduced_motion') !== '1';
       applyBoolPref('omn1_reduced_motion', 'data-motion', next, ['settingsReducedMotionBtn'], 'reducedMotionLabel');
-    });
-    document.getElementById('settingsHighContrastBtn')?.addEventListener('click', () => {
-      const next = localStorage.getItem('omn1_high_contrast') !== '1';
-      applyBoolPref('omn1_high_contrast', 'data-contrast', next, ['settingsHighContrastBtn']);
     });
     document.getElementById('settingsFocusModeBtn')?.addEventListener('click', () => {
       const next = localStorage.getItem('omn1_focus_mode') !== '1';
@@ -12690,13 +12406,8 @@
         { cat: 'Actions', label: 'Start Instant Meeting', hint: 'Call', run: () => joinRoom(generateRoomSlug('instant')) },
         { cat: 'Actions', label: 'Schedule New Meeting', hint: 'Calendar', run: () => { document.getElementById('navCalendarBtn')?.click(); setTimeout(() => openNewMeetingModal(new Date()), 60); } },
         { cat: 'Actions', label: 'Add User by Email', hint: 'Chats', run: () => { document.getElementById('navChatsBtn')?.click(); openAddUserModal(); } },
-        { cat: 'Appearance', label: 'Toggle Dark / Light Mode', hint: 'Theme', run: toggleAppTheme },
-        { cat: 'Appearance', label: 'Switch Accent: OMN1 Emerald', hint: 'Color', run: () => applyAppAccent('emerald') },
-        { cat: 'Appearance', label: 'Switch Accent: Royal Sapphire', hint: 'Color', run: () => applyAppAccent('sapphire') },
-        { cat: 'Appearance', label: 'Switch Accent: Amethyst Violet', hint: 'Color', run: () => applyAppAccent('violet') },
-        { cat: 'Appearance', label: 'Switch Accent: Warm Amber', hint: 'Color', run: () => applyAppAccent('amber') },
-        { cat: 'Appearance', label: 'Toggle Reduced Motion', hint: 'A11y', run: () => document.getElementById('settingsReducedMotionBtn')?.click() },
-        { cat: 'Appearance', label: 'Toggle Focus Mode', hint: 'A11y', run: () => document.getElementById('settingsFocusModeBtn')?.click() },
+        { cat: 'Accessibility', label: 'Toggle Reduced Motion', hint: 'A11y', run: () => document.getElementById('settingsReducedMotionBtn')?.click() },
+        { cat: 'Accessibility', label: 'Toggle Focus Mode', hint: 'A11y', run: () => document.getElementById('settingsFocusModeBtn')?.click() },
       ];
       chatState.threads.forEach((t) => {
         items.push({
@@ -12815,7 +12526,7 @@
     ['participantsPanel', 'chatPanel', 'transcriptPanel'].forEach((id) => {
       attachSheetDragDismiss(document.getElementById(id), () => document.getElementById(id)?.classList.remove('open'));
     });
-    ['pollsModal', 'receiptInfoModal', 'scheduleMsgModal', 'calEventModal'].forEach((id) => {
+    ['pollsModal', 'receiptInfoModal', 'scheduleMsgModal', 'calEventModal', 'newMeetingModal', 'whiteboardModal', 'breakoutModal', 'addUserModal', 'greenRoomModal'].forEach((id) => {
       const m = document.getElementById(id);
       const inner = m?.querySelector('.teams-modal, .tcal-modal');
       if (inner) attachSheetDragDismiss(inner, () => m.classList.add('hidden'));
@@ -13481,19 +13192,106 @@
       bubbleEl.appendChild(a);
     }
 
-    // ---- (#15) Voice Note Live Waveform Recorder & Custom Playback Player ----
-    let vnWaveCtx = null, vnWaveRaf = null, vnTimerInt = null, vnRecStartedAt = 0, vnCancelled = false;
+    // ---- (#15) Voice Note Live Waveform Recorder & Custom Cross-Browser Playback Player ----
+    let vnWaveCtx = null, vnWaveRaf = null, vnTimerInt = null, vnSession = null;
+    const _vnBlobUrlCache = new Map(); // cacheKey -> blobUrl (LRU-capped)
+    const _vnPlaybackState = new Map(); // msgId -> { time, rate, playing }
 
-    function buildVoiceNotePlayerDom(safeAudioUrl, seedStr) {
+    function extractDataUrlMime(dataUrl) {
+      const m = /^data:([a-z0-9.+-]+\/[a-z0-9.+-]+)/i.exec(String(dataUrl || '').trim());
+      return m ? m[1].toLowerCase() : '';
+    }
+
+    function getAudioExtensionFromMime(mime) {
+      const m = String(mime || '').toLowerCase();
+      if (m.includes('mp4') || m.includes('m4a') || m.includes('aac')) return 'm4a';
+      if (m.includes('ogg')) return 'ogg';
+      if (m.includes('wav')) return 'wav';
+      if (m.includes('mpeg') || m.includes('mp3')) return 'mp3';
+      if (m.includes('flac')) return 'flac';
+      if (m.includes('3gpp')) return '3gp';
+      return 'webm';
+    }
+
+    function getAttachmentDownloadName(fileObj, safeUrl) {
+      const rawName = String(fileObj?.name || (fileObj?.isAudio ? 'Voice-note' : 'download')).trim();
+      if (fileObj?.isAudio && !/\.[a-z0-9]{2,5}$/i.test(rawName)) {
+        const mime = fileObj.mimeType || extractDataUrlMime(safeUrl || fileObj.dataUrl);
+        return `${rawName.replace(/\s+/g, '-')}.${getAudioExtensionFromMime(mime)}`;
+      }
+      return rawName || 'download';
+    }
+
+    function getCachedAudioBlobUrl(safeDataUrl, cacheKey) {
+      if (!safeDataUrl || !safeDataUrl.startsWith('data:')) return safeDataUrl;
+      const key = `${cacheKey || ''}:${safeDataUrl.length}:${safeDataUrl.slice(-24)}`;
+      if (_vnBlobUrlCache.has(key)) {
+        const existing = _vnBlobUrlCache.get(key);
+        // Touch for LRU order
+        _vnBlobUrlCache.delete(key);
+        _vnBlobUrlCache.set(key, existing);
+        return existing;
+      }
+      try {
+        const commaIdx = safeDataUrl.indexOf(',');
+        if (commaIdx === -1) return safeDataUrl;
+        const header = safeDataUrl.slice(0, commaIdx);
+        const b64 = safeDataUrl.slice(commaIdx + 1).replace(/\s+/g, '');
+        const mimeMatch = /^data:([a-z0-9.+-]+\/[a-z0-9.+-]+)/i.exec(header);
+        const mime = mimeMatch ? mimeMatch[1].toLowerCase() : 'audio/webm';
+        const binStr = atob(b64);
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+        const blobUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
+        _vnBlobUrlCache.set(key, blobUrl);
+        if (_vnBlobUrlCache.size > 40) {
+          const oldestKey = _vnBlobUrlCache.keys().next().value;
+          const oldestUrl = _vnBlobUrlCache.get(oldestKey);
+          _vnBlobUrlCache.delete(oldestKey);
+          try { URL.revokeObjectURL(oldestUrl); } catch {}
+        }
+        return blobUrl;
+      } catch {
+        return safeDataUrl;
+      }
+    }
+
+    function pickSupportedVoiceNoteMime() {
+      if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') return '';
+      // Prefer AAC/MP4 first when supported (plays across iOS/Safari/Android/Chrome/Edge), then Opus WebM/OGG
+      const candidates = [
+        'audio/mp4;codecs=mp4a.40.2',
+        'audio/mp4',
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/ogg;codecs=opus',
+        'audio/ogg',
+      ];
+      for (const c of candidates) {
+        try {
+          if (MediaRecorder.isTypeSupported(c)) return c;
+        } catch {}
+      }
+      return '';
+    }
+
+    function buildVoiceNotePlayerDom(safeAudioUrl, seedStr, knownDuration = 0, rawName = 'Voice note') {
       const box = document.createElement('div');
       box.className = 'vn-player';
+
+      const playbackUrl = getCachedAudioBlobUrl(safeAudioUrl, seedStr);
       const aud = document.createElement('audio');
-      aud.src = safeAudioUrl;
       aud.preload = 'metadata';
+      aud.setAttribute('playsinline', '');
+      aud.setAttribute('webkit-playsinline', '');
+      aud.hidden = true;
+      aud.src = playbackUrl;
+      if (typeof applySavedSpeakerSink === 'function') applySavedSpeakerSink(aud);
 
       const playBtn = document.createElement('button');
       playBtn.type = 'button';
       playBtn.className = 'vn-play-btn';
+      playBtn.setAttribute('aria-label', 'Play voice note');
       const playIcon = '<svg class="ui-icon xs" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
       const pauseIcon = '<svg class="ui-icon xs" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>';
       playBtn.innerHTML = playIcon;
@@ -13512,175 +13310,426 @@
         bars.push(b);
       }
 
+      const fmt = (sec) => {
+        if (!Number.isFinite(sec) || sec < 0) return '0:00';
+        const m = Math.floor(sec / 60);
+        const s = String(Math.floor(sec % 60)).padStart(2, '0');
+        return `${m}:${s}`;
+      };
+
+      let knownDur = Number.isFinite(Number(knownDuration)) && Number(knownDuration) > 0 ? Number(knownDuration) : 0;
+      const getTotalDuration = () => (Number.isFinite(aud.duration) && aud.duration > 0 ? aud.duration : knownDur);
+
       const durEl = document.createElement('span');
       durEl.className = 'vn-dur';
-      durEl.textContent = '0:00';
+      durEl.textContent = knownDur > 0 ? fmt(knownDur) : '0:00';
 
+      const savedState = _vnPlaybackState.get(seedStr) || null;
       const speeds = [1, 1.5, 2];
-      let spIdx = 0;
+      let spIdx = savedState ? Math.max(0, speeds.indexOf(savedState.rate)) : 0;
+      aud.playbackRate = speeds[spIdx];
+
       const speedBtn = document.createElement('button');
       speedBtn.type = 'button';
       speedBtn.className = 'vn-speed-btn';
-      speedBtn.textContent = '1x';
+      speedBtn.textContent = `${speeds[spIdx]}x`;
       speedBtn.onclick = (e) => {
         e.stopPropagation();
         spIdx = (spIdx + 1) % speeds.length;
         aud.playbackRate = speeds[spIdx];
         speedBtn.textContent = `${speeds[spIdx]}x`;
+        _vnPlaybackState.set(seedStr, { time: aud.currentTime || 0, rate: speeds[spIdx], playing: !aud.paused });
       };
 
-      const fmt = (sec) => {
-        if (!isFinite(sec)) return '0:00';
-        const m = Math.floor(sec / 60);
-        const s = String(Math.floor(sec % 60)).padStart(2, '0');
-        return `${m}:${s}`;
-      };
+      const dlBtn = document.createElement('a');
+      dlBtn.className = 'vn-dl-btn';
+      dlBtn.href = safeAudioUrl;
+      dlBtn.download = getAttachmentDownloadName({ name: rawName, isAudio: true }, safeAudioUrl);
+      dlBtn.title = 'Download voice note';
+      dlBtn.setAttribute('aria-label', 'Download voice note');
+      dlBtn.innerHTML = '<svg class="ui-icon xs" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
+      dlBtn.onclick = (e) => e.stopPropagation();
+
       let probingDuration = false;
+      let userInitiatedPlay = false;
+      let retriedDataUrl = false;
+
+      const updateBars = (curTime) => {
+        const total = getTotalDuration();
+        const pct = total > 0 ? Math.max(0, Math.min(1, curTime / total)) : 0;
+        const filled = curTime > 0 ? Math.floor(pct * barCount) : -1;
+        bars.forEach((b, i) => b.classList.toggle('filled', i <= filled));
+      };
+
       aud.addEventListener('loadedmetadata', () => {
-        if (isFinite(aud.duration)) {
-          durEl.textContent = fmt(aud.duration);
-        } else {
-          // Chromium MediaRecorder WebM blobs lack duration headers until probed
+        if (Number.isFinite(aud.duration) && aud.duration > 0) {
+          knownDur = aud.duration;
+          if (aud.paused) durEl.textContent = fmt(aud.duration);
+        } else if (!knownDur && aud.paused && !userInitiatedPlay) {
+          // Probe duration safely only when idle so Chromium WebM blobs expose length
           probingDuration = true;
-          aud.currentTime = 1e101;
+          try { aud.currentTime = 1e101; } catch { probingDuration = false; }
+        }
+        if (savedState && savedState.time > 0) {
+          const total = getTotalDuration();
+          if (total <= 0 || savedState.time < total) {
+            try { aud.currentTime = savedState.time; } catch {}
+            updateBars(savedState.time);
+            durEl.textContent = fmt(savedState.time);
+          }
         }
       });
       aud.addEventListener('durationchange', () => {
-        if (isFinite(aud.duration)) durEl.textContent = fmt(aud.duration);
+        if (Number.isFinite(aud.duration) && aud.duration > 0) {
+          knownDur = aud.duration;
+          if (aud.paused) durEl.textContent = fmt(aud.duration);
+        }
       });
       aud.addEventListener('timeupdate', () => {
         if (probingDuration) {
           probingDuration = false;
-          aud.currentTime = 0;
-          if (isFinite(aud.duration)) durEl.textContent = fmt(aud.duration);
+          if (Number.isFinite(aud.duration) && aud.duration > 0) {
+            knownDur = aud.duration;
+            durEl.textContent = fmt(aud.duration);
+          }
+          if (!userInitiatedPlay) {
+            try { aud.currentTime = 0; } catch {}
+            return;
+          }
+        }
+        updateBars(aud.currentTime);
+        durEl.textContent = fmt(aud.currentTime);
+        if (!aud.paused) {
+          _vnPlaybackState.set(seedStr, { time: aud.currentTime, rate: speeds[spIdx], playing: true });
+        }
+      });
+      aud.addEventListener('playing', () => {
+        playBtn.innerHTML = pauseIcon;
+        playBtn.setAttribute('aria-label', 'Pause voice note');
+      });
+      aud.addEventListener('pause', () => {
+        playBtn.innerHTML = playIcon;
+        playBtn.setAttribute('aria-label', 'Play voice note');
+        if (!probingDuration && !aud.ended) {
+          _vnPlaybackState.set(seedStr, { time: aud.currentTime || 0, rate: speeds[spIdx], playing: false });
+        }
+      });
+      aud.addEventListener('ended', () => {
+        userInitiatedPlay = false;
+        playBtn.innerHTML = playIcon;
+        playBtn.setAttribute('aria-label', 'Play voice note');
+        bars.forEach((b) => b.classList.remove('filled'));
+        durEl.textContent = fmt(getTotalDuration());
+        _vnPlaybackState.delete(seedStr);
+      });
+      aud.addEventListener('error', () => {
+        if (!retriedDataUrl && aud.src !== safeAudioUrl) {
+          retriedDataUrl = true;
+          aud.src = safeAudioUrl;
+          try { aud.load(); } catch {}
+          if (userInitiatedPlay) {
+            aud.play().catch(() => {
+              playBtn.innerHTML = playIcon;
+              showToast('Could not play voice note — try downloading it');
+            });
+          }
           return;
         }
-        const pct = isFinite(aud.duration) && aud.duration > 0 ? (aud.currentTime / aud.duration) : 0;
-        const filled = Math.floor(pct * barCount);
-        bars.forEach((b, i) => b.classList.toggle('filled', i <= filled));
-        durEl.textContent = fmt(aud.currentTime);
+        playBtn.innerHTML = playIcon;
+        if (userInitiatedPlay) showToast('Could not play voice note on this browser — try downloading it');
       });
-      aud.addEventListener('ended', () => { playBtn.innerHTML = playIcon; bars.forEach((b) => b.classList.remove('filled')); });
-      aud.addEventListener('pause', () => { playBtn.innerHTML = playIcon; });
+
       playBtn.onclick = (e) => {
         e.stopPropagation();
         if (aud.paused) {
-          document.querySelectorAll('.vn-player audio').forEach((other) => { if (other !== aud && !other.paused) other.pause(); });
-          aud.play().catch(() => {});
-          playBtn.innerHTML = pauseIcon;
+          userInitiatedPlay = true;
+          if (probingDuration) {
+            probingDuration = false;
+            try { aud.currentTime = 0; } catch {}
+          }
+          document.querySelectorAll('.vn-player audio').forEach((other) => {
+            if (other !== aud && !other.paused) other.pause();
+          });
+          const p = aud.play();
+          if (p && typeof p.then === 'function') {
+            p.then(() => {
+              playBtn.innerHTML = pauseIcon;
+              playBtn.setAttribute('aria-label', 'Pause voice note');
+            }).catch(() => {
+              if (!retriedDataUrl && aud.src !== safeAudioUrl) {
+                retriedDataUrl = true;
+                aud.src = safeAudioUrl;
+                aud.play().then(() => {
+                  playBtn.innerHTML = pauseIcon;
+                }).catch(() => {
+                  playBtn.innerHTML = playIcon;
+                  showToast('Could not play voice note — tap download instead');
+                });
+              } else {
+                playBtn.innerHTML = playIcon;
+                showToast('Could not play voice note — tap download instead');
+              }
+            });
+          }
         } else {
           aud.pause();
-          playBtn.innerHTML = playIcon;
         }
       };
+
       barsWrap.onclick = (e) => {
         e.stopPropagation();
-        if (!isFinite(aud.duration) || aud.duration <= 0) return;
+        const total = getTotalDuration();
+        if (!total || total <= 0) return;
         const rect = barsWrap.getBoundingClientRect();
-        aud.currentTime = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * aud.duration;
+        const targetTime = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * total;
+        try { aud.currentTime = targetTime; } catch {}
+        updateBars(targetTime);
+        durEl.textContent = fmt(targetTime);
       };
 
-      box.append(playBtn, barsWrap, durEl, speedBtn, aud);
+      box.append(playBtn, barsWrap, durEl, speedBtn, dlBtn, aud);
+
+      if (savedState?.playing) {
+        userInitiatedPlay = true;
+        setTimeout(() => {
+          if (box.isConnected && aud.paused) {
+            aud.play().catch(() => {});
+          }
+        }, 40);
+      }
       return box;
     }
 
     function stopVnWaveformUI() {
       cancelAnimationFrame(vnWaveRaf);
+      vnWaveRaf = null;
       clearInterval(vnTimerInt);
+      vnTimerInt = null;
       vnWaveCtx?.close().catch(() => {});
       vnWaveCtx = null;
+      const t = document.getElementById('vnRecTimer');
+      if (t) t.textContent = '00:00';
       document.getElementById('vnLiveRecorderBar')?.classList.add('hidden');
       document.getElementById('hubComposerRow')?.classList.remove('hidden');
     }
 
-    // Override Voice Note button click cleanly to show live waveform bar & cancel control
+    function finalizeVoiceNoteSession(session, cancel) {
+      if (!session || session.stopping) return;
+      session.stopping = true;
+      session.cancelled = Boolean(cancel);
+      vnRecording = false;
+      stopVnWaveformUI();
+      if (session.thread) broadcastChatRecording(session.thread, false, 'voice');
+
+      const forceCleanupTimer = setTimeout(() => {
+        if (!session.finalized) {
+          session.finalized = true;
+          try { session.stream?.getTracks().forEach((t) => t.stop()); } catch {}
+          if (vnSession === session) vnSession = null;
+        }
+      }, 1800);
+      session.cleanupTimer = forceCleanupTimer;
+
+      try {
+        if (session.recorder && session.recorder.state !== 'inactive') {
+          session.recorder.stop();
+        } else {
+          clearTimeout(forceCleanupTimer);
+          session.finalized = true;
+          try { session.stream?.getTracks().forEach((t) => t.stop()); } catch {}
+          if (vnSession === session) vnSession = null;
+        }
+      } catch {
+        clearTimeout(forceCleanupTimer);
+        session.finalized = true;
+        try { session.stream?.getTracks().forEach((t) => t.stop()); } catch {}
+        if (vnSession === session) vnSession = null;
+      }
+    }
+
+    function cancelActiveVoiceNote(silent = false) {
+      if (!vnSession) return;
+      finalizeVoiceNoteSession(vnSession, true);
+      if (!silent) showToast('Voice note cancelled');
+    }
+
+    // Override Voice Note button click cleanly with per-session state, speech bitrate & cross-browser MIME
     const oldVnBtn = document.getElementById('chatVoiceNoteBtn');
     if (oldVnBtn) {
       const freshVnBtn = oldVnBtn.cloneNode(true);
       oldVnBtn.replaceWith(freshVnBtn);
       freshVnBtn.addEventListener('click', async () => {
         const thr = getActiveThread();
-        if (vnRecording) {
-          vnCancelled = false;
-          if (vnRecorder && vnRecorder.state !== 'inactive') vnRecorder.stop();
-          vnRecording = false;
-          stopVnWaveformUI();
-          if (thr) broadcastChatRecording(thr, false, 'voice');
+        if (!thr) return showToast('Select a conversation first');
+        if (thr.blocked) return showToast('Unblock this user first to send voice notes');
+        if (vnSession && vnRecording) {
+          finalizeVoiceNoteSession(vnSession, false);
           return;
         }
+        if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+          return showToast('Voice notes require a supported browser over HTTPS');
+        }
+        let localStream = null;
         try {
-          vnStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          vnChunks = [];
-          vnCancelled = false;
-          vnRecorder = new MediaRecorder(vnStream);
-          vnRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) vnChunks.push(e.data); };
-          vnRecorder.onstop = () => {
-            vnStream?.getTracks().forEach((t) => t.stop());
-            stopVnWaveformUI();
-            if (vnCancelled) return;
-            const blob = new Blob(vnChunks, { type: 'audio/webm' });
+          const prefMic = localStorage.getItem('omn1_pref_mic') || '';
+          const audioConstraints = {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+            ...(prefMic ? { deviceId: { ideal: prefMic } } : {}),
+          };
+          try {
+            localStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
+          } catch {
+            localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          }
+
+          const vnMime = pickSupportedVoiceNoteMime();
+          const recOpts = vnMime ? { mimeType: vnMime, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 };
+          let localRecorder;
+          try {
+            localRecorder = new MediaRecorder(localStream, recOpts);
+          } catch {
+            localRecorder = vnMime ? new MediaRecorder(localStream, { mimeType: vnMime }) : new MediaRecorder(localStream);
+          }
+
+          const session = {
+            recorder: localRecorder,
+            stream: localStream,
+            chunks: [],
+            cancelled: false,
+            stopping: false,
+            finalized: false,
+            startedAt: Date.now(),
+            thread: thr,
+            mime: vnMime,
+            cleanupTimer: null,
+          };
+          vnSession = session;
+          vnRecorder = localRecorder;
+          vnStream = localStream;
+          vnChunks = session.chunks;
+
+          localRecorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) session.chunks.push(e.data);
+          };
+          localRecorder.onerror = () => {
+            if (session.finalized) return;
+            session.finalized = true;
+            clearTimeout(session.cleanupTimer);
+            try { session.stream?.getTracks().forEach((t) => t.stop()); } catch {}
+            if (vnSession === session) {
+              vnRecording = false;
+              vnSession = null;
+              stopVnWaveformUI();
+              if (session.thread) broadcastChatRecording(session.thread, false, 'voice');
+            }
+            showToast('Voice note recording failed — please try again');
+          };
+          localRecorder.onstop = () => {
+            if (session.finalized) return;
+            session.finalized = true;
+            clearTimeout(session.cleanupTimer);
+            try { session.stream?.getTracks().forEach((t) => t.stop()); } catch {}
+            if (vnSession === session) {
+              vnRecording = false;
+              vnSession = null;
+              stopVnWaveformUI();
+              if (session.thread) broadcastChatRecording(session.thread, false, 'voice');
+            }
+            if (session.cancelled || !session.chunks.length) return;
+
+            const rawType = (localRecorder.mimeType || session.mime || 'audio/webm').split(';')[0].trim().toLowerCase();
+            const safeMime = /^audio\/(webm|ogg|mp4|mpeg|wav|x-wav|aac|x-aac|m4a|x-m4a|flac|3gpp|3gpp2|x-matroska)$/.test(rawType)
+              ? rawType
+              : 'audio/webm';
+            const blobType = localRecorder.mimeType || session.mime || safeMime;
+            const blob = new Blob(session.chunks, { type: blobType });
+            if (blob.size < 400) return showToast('Voice note too short — nothing sent');
+            if (blob.size > 1.5 * 1024 * 1024) return showToast('Voice note exceeds 1.5 MB limit (keep under ~6 min)');
+
+            const durationSec = Math.max(0.1, Math.round(((Date.now() - session.startedAt) / 1000) * 10) / 10);
+            const ext = getAudioExtensionFromMime(safeMime);
             const reader = new FileReader();
+            reader.onerror = () => showToast('Could not read voice note audio');
             reader.onload = () => {
-              sendHubMessage({ name: 'Voice note', isImage: false, isAudio: true, dataUrl: String(reader.result || '') });
+              let dataUrl = String(reader.result || '');
+              const commaIdx = dataUrl.indexOf(',');
+              if (commaIdx === -1) return showToast('Invalid voice note data');
+              // Normalize Android WebView `data:application/octet-stream;base64,...` quirk to real audio MIME
+              if (!/^data:audio\//i.test(dataUrl)) {
+                dataUrl = `data:${safeMime};base64,${dataUrl.slice(commaIdx + 1)}`;
+              }
+              if (!getSafeAttachmentUrl(dataUrl, 'audio')) {
+                return showToast('Recorded audio format is not supported on this browser');
+              }
+              sendHubMessage(
+                {
+                  name: `Voice-note.${ext}`,
+                  isImage: false,
+                  isAudio: true,
+                  mimeType: safeMime,
+                  duration: durationSec,
+                  dataUrl,
+                },
+                session.thread
+              );
               showToast('Voice note sent!');
             };
             reader.readAsDataURL(blob);
           };
-          vnRecorder.start();
+
+          localRecorder.start(250);
           vnRecording = true;
-          vnRecStartedAt = Date.now();
           document.getElementById('hubComposerRow')?.classList.add('hidden');
           document.getElementById('vnLiveRecorderBar')?.classList.remove('hidden');
-          if (thr) broadcastChatRecording(thr, true, 'voice');
+          broadcastChatRecording(thr, true, 'voice');
           vnTimerInt = setInterval(() => {
-            const s = Math.floor((Date.now() - vnRecStartedAt) / 1000);
+            const s = Math.floor((Date.now() - session.startedAt) / 1000);
             const t = document.getElementById('vnRecTimer');
             if (t) t.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
           }, 250);
+
           const canvas = document.getElementById('vnLiveWaveCanvas');
           const Ctx = window.AudioContext || window.webkitAudioContext;
           if (canvas && Ctx) {
-            vnWaveCtx = new Ctx();
-            const analyser = vnWaveCtx.createAnalyser();
-            analyser.fftSize = 64;
-            vnWaveCtx.createMediaStreamSource(vnStream).connect(analyser);
-            const data = new Uint8Array(analyser.frequencyBinCount);
-            const ctx = canvas.getContext('2d');
-            const draw = () => {
-              if (!vnRecording) return;
-              analyser.getByteFrequencyData(data);
-              ctx.clearRect(0, 0, canvas.width, canvas.height);
-              const barW = Math.max(3, (canvas.width / data.length) - 2);
-              for (let i = 0; i < data.length; i++) {
-                const bh = Math.max(3, (data[i] / 255) * (canvas.height - 4));
-                ctx.fillStyle = '#ef4444';
-                ctx.fillRect(i * (barW + 2), (canvas.height - bh) / 2, barW, bh);
-              }
-              vnWaveRaf = requestAnimationFrame(draw);
-            };
-            draw();
+            try {
+              vnWaveCtx = new Ctx();
+              vnWaveCtx.resume?.().catch(() => {});
+              const analyser = vnWaveCtx.createAnalyser();
+              analyser.fftSize = 64;
+              vnWaveCtx.createMediaStreamSource(localStream).connect(analyser);
+              const data = new Uint8Array(analyser.frequencyBinCount);
+              const ctx = canvas.getContext('2d');
+              const draw = () => {
+                if (!vnRecording || vnSession !== session) return;
+                analyser.getByteFrequencyData(data);
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                const barW = Math.max(3, (canvas.width / data.length) - 2);
+                for (let i = 0; i < data.length; i++) {
+                  const bh = Math.max(3, (data[i] / 255) * (canvas.height - 4));
+                  ctx.fillStyle = '#ef4444';
+                  ctx.fillRect(i * (barW + 2), (canvas.height - bh) / 2, barW, bh);
+                }
+                vnWaveRaf = requestAnimationFrame(draw);
+              };
+              draw();
+            } catch {}
           }
-        } catch {
-          showToast('Microphone permission needed for voice notes');
+        } catch (err) {
+          try { localStream?.getTracks().forEach((t) => t.stop()); } catch {}
+          vnRecording = false;
+          stopVnWaveformUI();
+          const msg = err?.name === 'NotAllowedError'
+            ? 'Microphone permission denied — allow mic access to record voice notes'
+            : (err?.name === 'NotFoundError' ? 'No microphone detected on this device' : 'Microphone unavailable for voice notes');
+          showToast(msg);
         }
       });
     }
-    document.getElementById('vnCancelRecBtn')?.addEventListener('click', () => {
-      vnCancelled = true;
-      vnRecording = false;
-      if (vnRecorder && vnRecorder.state !== 'inactive') vnRecorder.stop();
-      stopVnWaveformUI();
-      const thr = getActiveThread();
-      if (thr) broadcastChatRecording(thr, false, 'voice');
-      showToast('Voice note cancelled');
-    });
+    document.getElementById('vnCancelRecBtn')?.addEventListener('click', () => cancelActiveVoiceNote(false));
     document.getElementById('vnStopSendBtn')?.addEventListener('click', () => {
-      vnCancelled = false;
-      vnRecording = false;
-      if (vnRecorder && vnRecorder.state !== 'inactive') vnRecorder.stop();
-      stopVnWaveformUI();
-      const thr = getActiveThread();
-      if (thr) broadcastChatRecording(thr, false, 'voice');
+      if (vnSession) finalizeVoiceNoteSession(vnSession, false);
     });
 
     // ---- (#16) Scheduled & Silent Messages ----
@@ -14109,7 +14158,13 @@
       thr.disappearAfterSec = next;
       renderActiveChat();
       if (thr.isCloud) {
-        try { await callChatApi({ action: 'set_disappear', thread_id: thr.id, seconds: next }); } catch {}
+        try {
+          await callChatApi({ action: 'set_disappear', thread_id: thr.id, seconds: next });
+        } catch (err) {
+          thr.disappearAfterSec = cur;
+          renderActiveChat();
+          return showToast(err?.message || 'Could not update disappearing messages timer');
+        }
       }
       showToast(next === 0 ? 'Disappearing messages turned off' : `Messages will auto-expire after ${next === 86400 ? '24 hours' : '7 days'}`);
     });
@@ -14261,13 +14316,13 @@
         recentRooms: JSON.parse(localStorage.getItem('omn1_recent_rooms') || '[]'),
         transcripts: JSON.parse(localStorage.getItem('omn1_transcripts') || '[]'),
         feedback: JSON.parse(localStorage.getItem('omn1_feedback') || '[]'),
-        prefs: { theme: localStorage.getItem('omn1_theme'), accent: localStorage.getItem('omn1_accent') },
+        prefs: { reducedMotion: localStorage.getItem('omn1_reduced_motion') === '1', focusMode: localStorage.getItem('omn1_focus_mode') === '1' },
       };
       downloadTextFile('omn1-teams-local-backup.json', JSON.stringify(dump, null, 2));
       showToast('Local data exported!');
     });
     document.getElementById('settingsClearCacheBtn')?.addEventListener('click', () => {
-      if (!confirm('Clear cached transcripts, recent rooms, and UI prefs?')) return;
+      if (!confirm('Clear cached recent rooms, transcripts, feedback, and local calendar data?')) return;
       ['omn1_recent_rooms', 'omn1_transcripts', 'omn1_feedback', 'omn1_calendar_meetings_v1'].forEach((k) => localStorage.removeItem(k));
       renderRecentRooms();
       renderSavedTranscripts();

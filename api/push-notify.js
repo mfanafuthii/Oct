@@ -99,9 +99,32 @@ export default async function handler(req, res) {
           note: 'Set VAPID_PUBLIC_KEY & VAPID_PRIVATE_KEY (and install optional web-push package) for closed-tab pushes.',
         });
       }
-      const targetEmails = Array.isArray(body.target_emails)
-        ? body.target_emails.map((e) => String(e).trim().toLowerCase()).filter(Boolean)
+      const rawTargets = Array.isArray(body.target_emails)
+        ? [...new Set(body.target_emails.map((e) => String(e).trim().toLowerCase()).filter((e) => e && e.includes('@') && e !== myEmail))]
         : [];
+      if (!rawTargets.length) return res.status(200).json({ ok: true, delivered: 0 });
+
+      // Restrict push delivery to users who share a chat thread or meeting with the caller
+      const allowedSet = new Set();
+      const [thrRes, mtgRes] = await Promise.all([
+        supabase.from('chat_threads').select('members').contains('members', [myEmail]).limit(200),
+        supabase.from('meetings').select('host_email, invitees').limit(200),
+      ]);
+      for (const thr of thrRes.data || []) {
+        for (const m of thr.members || []) {
+          const em = String(m || '').trim().toLowerCase();
+          if (em && em !== myEmail) allowedSet.add(em);
+        }
+      }
+      for (const mtg of mtgRes.data || []) {
+        const hEm = String(mtg.host_email || '').trim().toLowerCase();
+        const inv = Array.isArray(mtg.invitees) ? mtg.invitees.map((x) => String(x || '').trim().toLowerCase()) : [];
+        if (hEm === myEmail || inv.includes(myEmail)) {
+          if (hEm && hEm !== myEmail) allowedSet.add(hEm);
+          inv.forEach((em) => { if (em && em !== myEmail) allowedSet.add(em); });
+        }
+      }
+      const targetEmails = rawTargets.filter((e) => allowedSet.has(e)).slice(0, 50);
       if (!targetEmails.length) return res.status(200).json({ ok: true, delivered: 0 });
 
       const { data: subs } = await supabase
@@ -122,7 +145,7 @@ export default async function handler(req, res) {
       const payloadStr = JSON.stringify({
         title: String(body.title || 'OMN1 Teams').slice(0, 80),
         body: String(body.body || '').slice(0, 200),
-        url: String(body.url || '/'),
+        url: (typeof body.url === 'string' && body.url.startsWith('/') && !body.url.startsWith('//')) ? body.url.slice(0, 300) : '/',
         isCall: Boolean(body.isCall),
         silent: Boolean(body.silent),
         tag: String(body.tag || 'omn1-msg'),

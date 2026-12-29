@@ -214,9 +214,20 @@ export default async function handler(req, res) {
 
     if (action === 'admit_user') {
       if (!identity) return res.status(400).json({ error: 'Missing participant identity' });
+      let existingMeta = {};
+      try {
+        const plist = await roomService.listParticipants(room);
+        const target = plist.find((p) => p.identity === String(identity));
+        if (target?.metadata) existingMeta = JSON.parse(target.metadata);
+      } catch {}
+      const deniedList = Array.isArray(roomMeta.screenShareDenied) ? roomMeta.screenShareDenied : [];
+      const canShare = !deniedList.includes(String(identity));
+      const allowedSources = canShare
+        ? [TrackSource.CAMERA, TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO]
+        : [TrackSource.CAMERA, TrackSource.MICROPHONE];
       await roomService.updateParticipant(room, String(identity), {
-        metadata: JSON.stringify({ waiting: false, admitted: true }),
-        permission: { canPublish: true, canSubscribe: true, canPublishData: true },
+        metadata: JSON.stringify({ ...existingMeta, waiting: false, admitted: true }),
+        permission: { canPublish: true, canSubscribe: true, canPublishData: true, canPublishSources: allowedSources },
       });
       return res.status(200).json({ ok: true, action: 'admit_user', identity });
     }

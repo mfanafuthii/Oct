@@ -48,7 +48,7 @@ async function findUserByEmailPaginated(supabase, targetEmail) {
     const { data: prof, error: profErr } = await supabase
       .from('profiles')
       .select('id, email, display_name, avatar_url')
-      .ilike('email', targetEmail)
+      .eq('email', targetEmail)
       .maybeSingle();
     if (!profErr && prof?.id) {
       return {
@@ -122,7 +122,8 @@ export default async function handler(req, res) {
         .from('meetings')
         .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, reminder_sent, created_at')
         .neq('description', '[INSTANT]')
-        .order('start_time', { ascending: true });
+        .order('start_time', { ascending: true })
+        .limit(200);
 
       if (error) return res.status(500).json({ error: error.message });
 
@@ -139,6 +140,10 @@ export default async function handler(req, res) {
       if (!title || !room_code || !start_time) {
         return res.status(400).json({ error: 'Missing title, room_code, or start_time' });
       }
+      const parsedStart = new Date(start_time);
+      if (isNaN(parsedStart.getTime())) {
+        return res.status(400).json({ error: 'Invalid start_time timestamp' });
+      }
 
       const allowedRec = ['none', 'daily', 'weekly', 'monthly'];
       const cleanRec = allowedRec.includes(String(recurrence || 'none').toLowerCase())
@@ -147,7 +152,7 @@ export default async function handler(req, res) {
       const cleanTz = String(timezone || 'UTC').slice(0, 64);
 
       const cleanInvitees = Array.isArray(invitees)
-        ? [...new Set(invitees.map((e) => String(e).trim().toLowerCase()).filter(Boolean))]
+        ? [...new Set(invitees.map((e) => String(e).trim().toLowerCase()).filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)))]
         : [];
       const safeDesc = description === '[INSTANT]' ? '' : (description || '');
 
@@ -158,7 +163,7 @@ export default async function handler(req, res) {
           title: String(title).slice(0, 200),
           description: String(safeDesc).slice(0, 2000),
           room_code: String(room_code).slice(0, 120),
-          start_time,
+          start_time: parsedStart.toISOString(),
           host_id: user.id,
           host_email: myEmail,
           invitees: cleanInvitees,
