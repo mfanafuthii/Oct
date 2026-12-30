@@ -44,12 +44,52 @@ function createServerSupabase(supabaseUrl, serverKey, userBearerToken = null) {
 }
 
 
-function safePinMatch(providedPin, storedHexHash) {
-  if (!providedPin || !storedHexHash) return false;
-  const providedHash = crypto.createHash('sha256').update(providedPin).digest('hex');
+const _pinFailBuckets = new Map(); // key -> { count, resetAt }
+function checkPinThrottle(key) {
+  const now = Date.now();
+  const rec = _pinFailBuckets.get(key);
+  if (!rec || rec.resetAt <= now) return { blocked: false };
+  if (rec.count >= 5) return { blocked: true, retryAfterSec: Math.ceil((rec.resetAt - now) / 1000) };
+  return { blocked: false };
+}
+function recordPinFailure(key) {
+  const now = Date.now();
+  if (_pinFailBuckets.size > 5000) _pinFailBuckets.clear();
+  const rec = _pinFailBuckets.get(key);
+  if (!rec || rec.resetAt <= now) {
+    _pinFailBuckets.set(key, { count: 1, resetAt: now + 10 * 60 * 1000 });
+  } else {
+    rec.count += 1;
+  }
+}
+function clearPinFailure(key) {
+  _pinFailBuckets.delete(key);
+}
+
+function isSafeRoomSlug(room) {
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(String(room || ''));
+}
+
+function getPinPepper() {
+  return cleanEnv(process.env.PIN_PEPPER || process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '');
+}
+
+function safePinMatch(providedPin, storedHash, roomCode) {
+  if (!providedPin || !storedHash) return false;
   try {
+    if (storedHash.startsWith('v2:')) {
+      const parts = storedHash.split(':');
+      if (parts.length !== 3) return false;
+      const [, salt, expectedHex] = parts;
+      const pepper = getPinPepper();
+      const computedHex = crypto.createHmac('sha256', pepper).update(`${salt}:${roomCode}:${providedPin}`).digest('hex');
+      const a = Buffer.from(computedHex, 'hex');
+      const b = Buffer.from(expectedHex, 'hex');
+      return a.length === b.length && crypto.timingSafeEqual(a, b);
+    }
+    const providedHash = crypto.createHash('sha256').update(providedPin).digest('hex');
     const a = Buffer.from(providedHash, 'hex');
-    const b = Buffer.from(storedHexHash, 'hex');
+    const b = Buffer.from(storedHash, 'hex');
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   } catch {
     return false;
@@ -83,8 +123,8 @@ export default async function handler(req, res) {
     const room = (body.room || query.room || '').toString().trim();
     const isGuest = (body.guest || query.guest || '').toString() === '1';
 
-    if (!room || room.length > 120) {
-      return res.status(400).json({ error: 'Invalid or missing room parameter' });
+    if (!isSafeRoomSlug(room)) {
+      return res.status(400).json({ error: 'Invalid room code format' });
     }
 
     const supabase = createServerSupabase(supabaseUrl, supabaseServiceKey);
@@ -94,7 +134,7 @@ export default async function handler(req, res) {
     let participantIdentity = '';
 
     if (isGuest) {
-      const rawGuestName = (body.participant || body.name || query.participant || query.name || 'Guest').toString().trim();
+      const rawGuestName = (body.participant || body.name || query.participant || query.name || 'Guest').toString().replace(/\((host|co-host|verified)\)/gi, '').replace(/[\r\n\t<>]/g, ' ').trim();
       participantIdentity = `guest-${crypto.randomUUID()}`;
       participantName = `${(rawGuestName || 'Guest').slice(0, 50)} (Guest)`;
     } else {
@@ -113,17 +153,18 @@ export default async function handler(req, res) {
       participantName = (metaName || emailPrefix || 'Member').slice(0, 60);
     }
 
-    const baseRoomCode = room.includes('-br-') ? room.split('-br-')[0] : room;
+    const brMatch = /-br-(?:[1-9]|10)$/.exec(room);
+    const baseRoomCode = brMatch ? room.slice(0, brMatch.index) : room;
     let { data: meetingRow } = await supabase
       .from('meetings')
-      .select('id, pin_hash, host_id, host_email')
+      .select('id, room_code, pin_hash, host_id, host_email')
       .eq('room_code', room)
       .maybeSingle();
 
     if (!meetingRow && baseRoomCode !== room) {
       const { data: parentRow } = await supabase
         .from('meetings')
-        .select('id, pin_hash, host_id, host_email')
+        .select('id, room_code, pin_hash, host_id, host_email')
         .eq('room_code', baseRoomCode)
         .maybeSingle();
       if (parentRow) meetingRow = parentRow;
@@ -143,7 +184,7 @@ export default async function handler(req, res) {
           invitees: [],
           reminder_sent: true,
         })
-        .select('id, pin_hash, host_id, host_email')
+        .select('id, room_code, pin_hash, host_id, host_email')
         .maybeSingle();
       if (claimed) meetingRow = claimed;
     }
@@ -161,13 +202,27 @@ export default async function handler(req, res) {
 
     // 1. Server-side Meeting PIN check (verified host is exempt; no query-param bypass)
     if (meetingRow?.pin_hash && !isHost) {
+      const clientIp = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+      const throttleKey = `${meetingRow.room_code || baseRoomCode}:${verifiedUser?.id || clientIp || 'anon'}`;
       const providedPin = (body.pin || query.pin || '').toString().trim();
-      if (!safePinMatch(providedPin, meetingRow.pin_hash)) {
+      const thr = checkPinThrottle(throttleKey);
+      if (thr.blocked) {
+        return res.status(429).json({
+          error: `Too many incorrect PIN attempts. Try again in ${thr.retryAfterSec}s.`,
+          pinRequired: true,
+        });
+      }
+      if (!safePinMatch(providedPin, meetingRow.pin_hash, meetingRow.room_code || baseRoomCode)) {
+        if (providedPin) {
+          recordPinFailure(throttleKey);
+          await new Promise((r) => setTimeout(r, 350));
+        }
         return res.status(403).json({
           error: providedPin ? 'Incorrect meeting PIN' : 'This meeting requires a 4-digit PIN',
           pinRequired: true,
         });
       }
+      clearPinFailure(throttleKey);
     }
 
     // 2. Check LiveKit Room Metadata for Room Lock, Waiting Room, Co-Hosts & Chat Lock
@@ -192,7 +247,10 @@ export default async function handler(req, res) {
           inWaitingRoom = true;
         }
       }
-    } catch {}
+    } catch (roomCheckErr) {
+      console.error('livekit-token listRooms error:', roomCheckErr?.message);
+      return res.status(503).json({ error: 'Unable to verify room lock status right now. Please try again.' });
+    }
     const isCoHost = !isGuest && coHosts.includes(participantIdentity);
 
     const at = new AccessToken(livekitApiKey, livekitApiSecret, {
@@ -205,7 +263,7 @@ export default async function handler(req, res) {
       room,
       canPublish: !inWaitingRoom,
       canSubscribe: !inWaitingRoom,
-      canPublishData: true,
+      canPublishData: !inWaitingRoom,
     });
     const token = await at.toJwt();
 

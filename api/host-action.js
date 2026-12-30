@@ -57,9 +57,13 @@ export default async function handler(req, res) {
 
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
     const { action, room, locked, enabled, identity, trackKind, allowed } = body;
-    if (!action || !room) return res.status(400).json({ error: 'Missing action or room' });
+    if (!action || !room || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(String(room))) {
+      return res.status(400).json({ error: 'Missing or invalid action/room' });
+    }
 
-    const baseRoomCode = String(room).includes('-br-') ? String(room).split('-br-')[0] : String(room);
+    const roomStr = String(room);
+    const brMatch = /-br-(?:[1-9]|10)$/.exec(roomStr);
+    const baseRoomCode = brMatch ? roomStr.slice(0, brMatch.index) : roomStr;
     let { data: meetingRow } = await supabase
       .from('meetings')
       .select('host_id, host_email')
@@ -190,6 +194,9 @@ export default async function handler(req, res) {
 
     if (action === 'set_cohost') {
       if (!identity) return res.status(400).json({ error: 'Missing participant identity' });
+      if (enabled && String(identity).startsWith('guest-')) {
+        return res.status(400).json({ error: 'Unverified guests cannot be promoted to Co-Host' });
+      }
       const nextSet = new Set(coHosts);
       if (enabled) nextSet.add(String(identity));
       else nextSet.delete(String(identity));

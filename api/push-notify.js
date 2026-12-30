@@ -41,7 +41,12 @@ export default async function handler(req, res) {
   const vapidPrivateKey = cleanEnv(process.env.VAPID_PRIVATE_KEY);
   const vapidSubject = cleanEnv(process.env.VAPID_SUBJECT) || 'mailto:admin@company.com';
 
-  const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+  let body = {};
+  try {
+    body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+  } catch {
+    return res.status(400).json({ error: 'Invalid JSON request body' });
+  }
   const action = req.query.action || body.action || 'config';
 
   if (action === 'config') {
@@ -70,12 +75,33 @@ export default async function handler(req, res) {
       const sub = body.subscription || {};
       const endpoint = String(sub.endpoint || '').trim();
       if (!endpoint) return res.status(400).json({ error: 'Missing push subscription endpoint' });
+      let epUrl;
+      try { epUrl = new URL(endpoint); } catch { return res.status(400).json({ error: 'Invalid push endpoint URL' }); }
+      const epHost = epUrl.hostname.toLowerCase();
+      const allowedPushHost =
+        epHost === 'fcm.googleapis.com' ||
+        epHost === 'android.googleapis.com' ||
+        epHost.endsWith('.push.services.mozilla.com') ||
+        epHost.endsWith('.push.apple.com') ||
+        epHost.endsWith('.notify.windows.com') ||
+        epHost.endsWith('.push.microsoft.com');
+      if (epUrl.protocol !== 'https:' || !allowedPushHost) {
+        return res.status(400).json({ error: 'Unsupported push notification endpoint domain' });
+      }
+      const { data: existingSub } = await supabase
+        .from('push_subscriptions')
+        .select('id, user_id')
+        .eq('endpoint', endpoint)
+        .maybeSingle();
+      if (existingSub && existingSub.user_id && existingSub.user_id !== user.id) {
+        return res.status(403).json({ error: 'Push endpoint is already registered to another account' });
+      }
       const { error } = await supabase.from('push_subscriptions').upsert({
         user_id: user.id,
         user_email: myEmail,
         endpoint,
-        p256dh: String(sub.keys?.p256dh || ''),
-        auth: String(sub.keys?.auth || ''),
+        p256dh: String(sub.keys?.p256dh || '').slice(0, 256),
+        auth: String(sub.keys?.auth || '').slice(0, 128),
         platform: String(body.platform || 'web').slice(0, 24),
         updated_at: new Date().toISOString(),
       }, { onConflict: 'endpoint' });
@@ -106,10 +132,12 @@ export default async function handler(req, res) {
 
       // Restrict push delivery to users who share a chat thread or meeting with the caller
       const allowedSet = new Set();
-      const [thrRes, mtgRes] = await Promise.all([
+      const [thrRes, mtgHostRes, mtgInvRes] = await Promise.all([
         supabase.from('chat_threads').select('members').contains('members', [myEmail]).limit(200),
-        supabase.from('meetings').select('host_email, invitees').limit(200),
+        supabase.from('meetings').select('host_email, invitees').eq('host_id', user.id).limit(200),
+        supabase.from('meetings').select('host_email, invitees').contains('invitees', [myEmail]).limit(200),
       ]);
+      const mtgRes = { data: [...(mtgHostRes.data || []), ...(mtgInvRes.data || [])] };
       for (const thr of thrRes.data || []) {
         for (const m of thr.members || []) {
           const em = String(m || '').trim().toLowerCase();

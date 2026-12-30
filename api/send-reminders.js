@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
 function cleanEnv(val) {
   return String(val || '').trim().replace(/^['"]|['"]$/g, '');
@@ -53,8 +54,17 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') return res.status(200).end();
 
+  if (req.method !== 'GET' && req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
   const cronSecret = cleanEnv(process.env.CRON_SECRET);
-  if (!cronSecret || req.headers.authorization !== `Bearer ${cronSecret}`) {
+  const providedAuth = String(req.headers.authorization || '');
+  const expectedAuth = `Bearer ${cronSecret}`;
+  const isCronValid =
+    cronSecret.length > 0 &&
+    providedAuth.length === expectedAuth.length &&
+    crypto.timingSafeEqual(Buffer.from(providedAuth), Buffer.from(expectedAuth));
+  if (!isCronValid) {
     return res.status(401).json({ error: 'Unauthorized: valid CRON_SECRET required' });
   }
 
@@ -62,7 +72,9 @@ export default async function handler(req, res) {
   const serviceKey = getServerSupabaseKey();
   const resendKey = cleanEnv(process.env.RESEND_API_KEY);
   const fromEmail = cleanEnv(process.env.REMINDER_FROM_EMAIL) || 'reminders@company.com';
-  const appUrl = cleanEnv(process.env.APP_URL) || `https://${req.headers.host}`;
+  const vercelUrl = cleanEnv(process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL);
+  const rawHost = String(req.headers.host || '').replace(/[^a-zA-Z0-9.:\-]/g, '');
+  const appUrl = cleanEnv(process.env.APP_URL) || (vercelUrl ? `https://${vercelUrl}` : `https://${rawHost}`);
 
   if (!supabaseUrl || !serviceKey || !resendKey) {
     return res.status(500).json({ error: 'Missing SUPABASE_* or RESEND_API_KEY env vars' });
@@ -130,6 +142,12 @@ export default async function handler(req, res) {
     let scheduledDispatched = 0;
     let purgedCount = 0;
     try {
+      await supabase
+        .from('scheduled_messages')
+        .update({ status: 'pending' })
+        .eq('status', 'sending')
+        .lte('send_at', new Date(now - 5 * 60 * 1000).toISOString());
+
       const { data: dueMsgs } = await supabase
         .from('scheduled_messages')
         .select('*')
@@ -138,7 +156,6 @@ export default async function handler(req, res) {
         .limit(100);
 
       for (const sm of dueMsgs || []) {
-        // Atomic claim prevents duplicate sends across concurrent cron/client dispatchers
         const { data: claimed } = await supabase
           .from('scheduled_messages')
           .update({ status: 'sending' })
@@ -148,15 +165,19 @@ export default async function handler(req, res) {
           .maybeSingle();
         if (!claimed) continue;
         let schedExpiresAt = null;
-        try {
-          const { data: thr } = await supabase
-            .from('chat_threads')
-            .select('disappear_after_sec')
-            .eq('id', claimed.thread_id)
-            .maybeSingle();
-          const sec = Number(thr?.disappear_after_sec || 0);
-          if (sec > 0) schedExpiresAt = new Date(Date.now() + sec * 1000).toISOString();
-        } catch {}
+        const { data: thr } = await supabase
+          .from('chat_threads')
+          .select('members, disappear_after_sec')
+          .eq('id', claimed.thread_id)
+          .maybeSingle();
+        const senderEmailLow = String(claimed.sender_email || '').trim().toLowerCase();
+        const membersLow = Array.isArray(thr?.members) ? thr.members.map((e) => String(e).toLowerCase()) : [];
+        if (!thr || !senderEmailLow || !membersLow.includes(senderEmailLow)) {
+          await supabase.from('scheduled_messages').delete().eq('id', claimed.id);
+          continue;
+        }
+        const sec = Number(thr?.disappear_after_sec || 0);
+        if (sec > 0) schedExpiresAt = new Date(Date.now() + sec * 1000).toISOString();
         const { error: insErr } = await supabase.from('chat_messages').insert({
           thread_id: claimed.thread_id,
           sender_id: claimed.sender_id,

@@ -84,7 +84,7 @@ import java.util.List;
 public class MainActivity extends BridgeActivity {
     private static final int PERMISSION_REQ_CODE = 4102;
     private static final String ALLOWED_ORIGIN_HOST = "${(() => {
-    try { return appUrl ? new URL(appUrl).hostname.toLowerCase() : ''; } catch { return ''; }
+    try { return appUrl ? new URL(appUrl).hostname.toLowerCase().replace(/[^a-z0-9.-]/g, '') : ''; } catch { return ''; }
   })()}";
 
     @Override
@@ -95,6 +95,10 @@ public class MainActivity extends BridgeActivity {
         if (this.bridge != null && this.bridge.getWebView() != null) {
             final WebView webView = this.bridge.getWebView();
             webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+            webView.getSettings().setAllowFileAccess(false);
+            webView.getSettings().setAllowContentAccess(false);
+            webView.getSettings().setAllowFileAccessFromFileURLs(false);
+            webView.getSettings().setAllowUniversalAccessFromFileURLs(false);
             webView.setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
                 @Override
                 public void onPermissionRequest(final PermissionRequest request) {
@@ -106,7 +110,17 @@ public class MainActivity extends BridgeActivity {
                             boolean trustedLocal = ("https".equals(scheme) || "capacitor".equals(scheme)) && "localhost".equals(host);
                             boolean trustedApp = !ALLOWED_ORIGIN_HOST.isEmpty() && "https".equals(scheme) && ALLOWED_ORIGIN_HOST.equals(host);
                             if (trustedLocal || trustedApp) {
-                                request.grant(request.getResources());
+                                List<String> allowed = new ArrayList<>();
+                                for (String res : request.getResources()) {
+                                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res) || PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                                        allowed.add(res);
+                                    }
+                                }
+                                if (!allowed.isEmpty()) {
+                                    request.grant(allowed.toArray(new String[0]));
+                                } else {
+                                    request.deny();
+                                }
                             } else {
                                 request.deny();
                             }

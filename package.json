@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "apk:patch": "node android-apk/patch-android-webrtc.mjs"
+    "apk:patch": "node android-apk/patch-android-webrtc.mjs",
+    "minify:esbuild": "npx --yes esbuild public/assets/app.min.js --minify --legal-comments=none --outfile=public/assets/app.min.js --allow-overwrite"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.95.0",

@@ -118,27 +118,43 @@ export default async function handler(req, res) {
     }
 
     if (action === 'list') {
-      const { data, error } = await supabase
-        .from('meetings')
-        .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, reminder_sent, created_at')
-        .neq('description', '[INSTANT]')
-        .order('start_time', { ascending: true })
-        .limit(200);
-
-      if (error) return res.status(500).json({ error: error.message });
-
-      const visible = (data || []).filter((m) => {
-        const isHost = m.host_id === user.id || (m.host_email || '').toLowerCase() === myEmail;
-        const isInvitee = Array.isArray(m.invitees) && m.invitees.some((e) => String(e).toLowerCase() === myEmail);
-        return isHost || isInvitee;
-      });
+      const [ownedRes, invRes] = await Promise.all([
+        supabase
+          .from('meetings')
+          .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, reminder_sent, created_at')
+          .neq('description', '[INSTANT]')
+          .eq('host_id', user.id)
+          .order('start_time', { ascending: true })
+          .limit(200),
+        myEmail
+          ? supabase
+              .from('meetings')
+              .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, reminder_sent, created_at')
+              .neq('description', '[INSTANT]')
+              .contains('invitees', [myEmail])
+              .order('start_time', { ascending: true })
+              .limit(200)
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+      if (ownedRes.error) return res.status(500).json({ error: ownedRes.error.message });
+      if (invRes.error) return res.status(500).json({ error: invRes.error.message });
+      const byId = new Map();
+      for (const m of [...(ownedRes.data || []), ...(invRes.data || [])]) {
+        if (m?.id) byId.set(m.id, m);
+      }
+      const visible = [...byId.values()].sort((a, b) => String(a.start_time || '').localeCompare(String(b.start_time || '')));
       return res.status(200).json({ meetings: visible });
     }
 
     if (action === 'create' && req.method === 'POST') {
       const { title, description, room_code, start_time, invitees, recurrence, timezone } = body;
-      if (!title || !room_code || !start_time) {
-        return res.status(400).json({ error: 'Missing title, room_code, or start_time' });
+      const cleanRoom = String(room_code || '').trim();
+      if (!title || !cleanRoom || !start_time || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(cleanRoom)) {
+        return res.status(400).json({ error: 'Missing or invalid title, room_code, or start_time' });
+      }
+      const { data: dupRoom } = await supabase.from('meetings').select('id').eq('room_code', cleanRoom).maybeSingle();
+      if (dupRoom) {
+        return res.status(409).json({ error: 'A meeting with that room code already exists' });
       }
       const parsedStart = new Date(start_time);
       if (isNaN(parsedStart.getTime())) {
@@ -152,7 +168,7 @@ export default async function handler(req, res) {
       const cleanTz = String(timezone || 'UTC').slice(0, 64);
 
       const cleanInvitees = Array.isArray(invitees)
-        ? [...new Set(invitees.map((e) => String(e).trim().toLowerCase()).filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)))]
+        ? [...new Set(invitees.map((e) => String(e).trim().toLowerCase()).filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)))].slice(0, 100)
         : [];
       const safeDesc = description === '[INSTANT]' ? '' : (description || '');
 
@@ -162,7 +178,7 @@ export default async function handler(req, res) {
         .insert({
           title: String(title).slice(0, 200),
           description: String(safeDesc).slice(0, 2000),
-          room_code: String(room_code).slice(0, 120),
+          room_code: cleanRoom,
           start_time: parsedStart.toISOString(),
           host_id: user.id,
           host_email: myEmail,
@@ -182,7 +198,7 @@ export default async function handler(req, res) {
     if (action === 'rsvp' && req.method === 'POST') {
       const { meeting_id, status } = body;
       const cleanStatus = String(status || '').toLowerCase();
-      if (!meeting_id || !['accepted', 'tentative', 'declined'].includes(cleanStatus)) {
+      if (!meeting_id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(meeting_id)) || !['accepted', 'tentative', 'declined'].includes(cleanStatus)) {
         return res.status(400).json({ error: 'Invalid meeting_id or RSVP status' });
       }
       const { data: mRow, error: selErr } = await supabase
@@ -198,7 +214,8 @@ export default async function handler(req, res) {
         (Array.isArray(mRow.invitees) && mRow.invitees.some((e) => String(e).toLowerCase() === myEmail));
       if (!isAllowed) return res.status(403).json({ error: 'Forbidden' });
 
-      const nextRsvps = { ...(mRow.rsvps && typeof mRow.rsvps === 'object' ? mRow.rsvps : {}), [myEmail]: cleanStatus };
+      const safeRsvps = mRow.rsvps && typeof mRow.rsvps === 'object' && !Array.isArray(mRow.rsvps) ? { ...mRow.rsvps } : {};
+      const nextRsvps = ['__proto__', 'constructor', 'prototype'].includes(myEmail) ? safeRsvps : { ...safeRsvps, [myEmail]: cleanStatus };
       const { data: updated, error: updErr } = await supabase
         .from('meetings')
         .update({ rsvps: nextRsvps })
@@ -217,8 +234,14 @@ export default async function handler(req, res) {
       if (rawPin && cleanPin.length !== 4) {
         return res.status(400).json({ error: 'PIN must be exactly 4 digits' });
       }
+      const cleanPinRoom = String(room_code || '').trim();
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(cleanPinRoom)) {
+        return res.status(400).json({ error: 'Invalid room_code format' });
+      }
+      const pinPepper = cleanEnv(process.env.PIN_PEPPER || process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '');
+      const pinSalt = crypto.randomBytes(16).toString('hex');
       const pinHash = cleanPin.length === 4
-        ? crypto.createHash('sha256').update(cleanPin).digest('hex')
+        ? `v2:${pinSalt}:${crypto.createHmac('sha256', pinPepper).update(`${pinSalt}:${cleanPinRoom}:${cleanPin}`).digest('hex')}`
         : null;
 
       const { data: existing } = await supabase
@@ -244,9 +267,9 @@ export default async function handler(req, res) {
         const { error: insErr } = await supabase
           .from('meetings')
           .insert({
-            title: String(room_code).slice(0, 120),
+            title: cleanPinRoom,
             description: '[INSTANT]',
-            room_code: String(room_code).slice(0, 120),
+            room_code: cleanPinRoom,
             start_time: new Date().toISOString(),
             host_id: user.id,
             host_email: myEmail,

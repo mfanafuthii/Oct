@@ -1,7 +1,12 @@
-const CACHE_NAME = 'omn1-teams-shell-v6.6.1-v6';
+const CACHE_NAME = 'omn1-teams-shell-v6.6.1-v9';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
+  '/assets/config.js?v=6.6.1-v9',
+  '/assets/boot.min.js?v=6.6.1-v9',
+  '/assets/app.min.css?v=6.6.1-v9',
+  '/assets/app.min.js?v=6.6.1-v9',
+  '/assets/bg-proc.min.js?v=6.6.1-v9',
   '/manifest.json',
   '/icon-192.png',
   '/icon-512.png',
@@ -87,7 +92,7 @@ self.addEventListener('push', (event) => {
     silent: Boolean(payload.silent),
     vibrate: payload.silent ? [] : (payload.isCall ? [250, 120, 250, 120, 400] : [120, 60, 120]),
     requireInteraction: Boolean(payload.isCall),
-    data: { url: payload.url || '/', threadId: payload.threadId || null, room: payload.room || null },
+    data: { url: (typeof payload.url === 'string' && payload.url.startsWith('/') && !payload.url.startsWith('//')) ? payload.url : '/', threadId: payload.threadId || null, room: payload.room || null },
     actions: payload.isCall
       ? [{ action: 'open', title: 'Join Call' }, { action: 'dismiss', title: 'Dismiss' }]
       : [{ action: 'open', title: 'Open' }],
@@ -99,7 +104,8 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   if (event.action === 'dismiss') return;
-  const targetUrl = event.notification?.data?.url || '/';
+  const rawUrl = String(event.notification?.data?.url || '/');
+  const targetUrl = rawUrl.startsWith('/') && !rawUrl.startsWith('//') ? rawUrl : '/';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {

@@ -304,29 +304,94 @@ export default async function handler(req, res) {
     if (action === 'create_group' && req.method === 'POST') {
       const name = String(body.name || '').trim().slice(0, 100);
       if (!name) return res.status(400).json({ error: 'Please enter a chat name' });
-      const extraEmails = Array.isArray(body.members)
-        ? body.members.map((e) => String(e).trim().toLowerCase()).filter((e) => e.includes('@'))
+      const rawExtra = Array.isArray(body.members)
+        ? [...new Set(body.members.map((e) => String(e).trim().toLowerCase()).filter((e) => e && e !== myEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)))].slice(0, 50)
         : [];
-      const members = [...new Set([myEmail, ...extraEmails])];
+      const verifiedMembers = [myEmail];
+      const notFound = [];
+      for (const em of rawExtra) {
+        if (verifiedMembers.length >= 100) break;
+        const found = await findUserByEmailFast(supabase, userSupabase, em).catch(() => null);
+        if (found) verifiedMembers.push(em);
+        else notFound.push(em);
+      }
 
       const { data: created, error: createErr } = await db
         .from('chat_threads')
         .insert({
           name,
-          type: body.type === 'dm' ? 'dm' : 'group',
-          members,
+          type: 'group',
+          members: [...new Set(verifiedMembers)].sort(),
         })
         .select()
         .single();
 
       if (createErr) return res.status(500).json({ error: createErr.message });
-      return res.status(201).json({ thread: created });
+      return res.status(201).json({ thread: created, added: verifiedMembers.filter((e) => e !== myEmail), notFound });
+    }
+
+    if (action === 'add_group_members' && req.method === 'POST') {
+      const threadId = String(body.thread_id || '').trim();
+      const rawEmails = Array.isArray(body.emails)
+        ? [...new Set(body.emails.map((e) => String(e).trim().toLowerCase()).filter((e) => e && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)))].slice(0, 50)
+        : [];
+      if (!threadId || !rawEmails.length) {
+        return res.status(400).json({ error: 'Missing thread_id or valid member emails' });
+      }
+      // Try atomic SECURITY DEFINER RPC first
+      try {
+        const { data: rpcRes, error: rpcErr } = await userSupabase.rpc('add_group_members', {
+          p_thread_id: threadId,
+          p_emails: rawEmails,
+        });
+        if (!rpcErr && rpcRes && typeof rpcRes === 'object') {
+          if (!rpcRes.ok) return res.status(403).json({ error: rpcRes.error || 'Could not add members' });
+          return res.status(200).json({
+            ok: true,
+            thread: rpcRes.thread,
+            added: rpcRes.added || [],
+            notFound: rpcRes.not_found || [],
+          });
+        }
+      } catch {}
+
+      const check = await ensureMember(threadId);
+      if (!check.ok) return res.status(check.status).json({ error: check.error });
+      if ((check.thread.type || 'dm') !== 'group') {
+        return res.status(400).json({ error: 'Members can only be added to group chats' });
+      }
+      const nextSet = new Set((check.thread.members || []).map((e) => String(e).toLowerCase()).filter(Boolean));
+      const added = [];
+      const notFound = [];
+      for (const em of rawEmails) {
+        if (nextSet.has(em)) continue;
+        if (nextSet.size >= 100) break;
+        const found = await findUserByEmailFast(supabase, userSupabase, em).catch(() => null);
+        if (found) {
+          nextSet.add(em);
+          added.push(em);
+        } else {
+          notFound.push(em);
+        }
+      }
+      let updatedThread = check.thread;
+      if (added.length) {
+        const { data: saved, error: updErr } = await db
+          .from('chat_threads')
+          .update({ members: [...nextSet].sort() })
+          .eq('id', threadId)
+          .select()
+          .single();
+        if (updErr) return res.status(500).json({ error: updErr.message });
+        if (saved) updatedThread = saved;
+      }
+      return res.status(200).json({ ok: true, thread: updatedThread, added, notFound });
     }
 
     if (action === 'list_profiles') {
       const { data, error } = await db
         .from('profiles')
-        .select('id, email, display_name, avatar_url')
+        .select('email, display_name, avatar_url')
         .order('display_name', { ascending: true })
         .limit(100);
       if (error) return res.status(500).json({ error: error.message });
@@ -373,14 +438,17 @@ export default async function handler(req, res) {
       if (!check.ok) return res.status(check.status).json({ error: check.error });
 
       let safeFileData = null;
-      if (file_data && typeof file_data === 'object') {
+      if (file_data && typeof file_data === 'object' && !Array.isArray(file_data)) {
+        if (JSON.stringify(file_data).length > 2_250_000) {
+          return res.status(413).json({ error: 'Attachment payload exceeds the limit' });
+        }
         if (file_data.dataUrl) {
           const urlStr = String(file_data.dataUrl).trim();
           if (urlStr.length > 2_200_000) {
             return res.status(413).json({ error: 'Attachment exceeds the 1.5 MB limit' });
           }
           const mm = /^data:([a-z0-9.+-]+\/[a-z0-9.+-]+)(?:\s*;\s*[a-z0-9\-]+(?:=(?:"[^";,]+"|[a-z0-9.\-+_,]+))?)*\s*;\s*base64,[A-Za-z0-9+/=\s]+$/i.exec(urlStr);
-          const blockedMimes = ['text/html', 'application/xhtml+xml', 'image/svg+xml', 'text/javascript', 'application/javascript', 'text/xml', 'application/xml'];
+          const blockedMimes = ['text/html', 'application/xhtml+xml', 'image/svg+xml', 'image/svg', 'text/javascript', 'application/javascript', 'text/ecmascript', 'application/ecmascript', 'text/xml', 'application/xml', 'text/xsl', 'application/xslt+xml', 'text/mathml', 'application/mathml+xml', 'application/rss+xml', 'application/x-shockwave-flash', 'application/x-httpd-php'];
           const mime = mm ? mm[1].toLowerCase() : '';
           if (!mm || blockedMimes.includes(mime)) {
             return res.status(400).json({ error: 'Unsupported or unsafe attachment MIME type' });
@@ -390,6 +458,14 @@ export default async function handler(req, res) {
           }
         }
         safeFileData = { ...file_data };
+        if (safeFileData.isPoll && Array.isArray(safeFileData.options)) {
+          safeFileData.question = String(safeFileData.question || 'Poll').slice(0, 200);
+          safeFileData.options = safeFileData.options.slice(0, 12).map((o) => ({ text: String(o?.text || 'Option').slice(0, 120), voters: [], votes: 0 }));
+        }
+        if (safeFileData.isTaskList && Array.isArray(safeFileData.items)) {
+          safeFileData.title = String(safeFileData.title || 'Action Items').slice(0, 120);
+          safeFileData.items = safeFileData.items.slice(0, 30).map((it) => ({ text: String(it?.text || 'Task').slice(0, 240), done: Boolean(it?.done) }));
+        }
         if (safeFileData.duration !== undefined) {
           const d = Number(safeFileData.duration);
           safeFileData.duration = Number.isFinite(d) && d >= 0 ? Math.min(3600, Math.round(d * 10) / 10) : 0;
@@ -406,7 +482,7 @@ export default async function handler(req, res) {
         sender_name: myName,
         text: String(text || '').slice(0, 4000),
         file_data: safeFileData,
-        reply_to: reply_to && typeof reply_to === 'object' ? reply_to : null,
+        reply_to: reply_to && typeof reply_to === 'object' ? { id: String(reply_to.id || '').slice(0, 64), sender: String(reply_to.sender || 'Member').slice(0, 80), text: String(reply_to.text || '').slice(0, 240) } : null,
         is_silent: Boolean(is_silent),
         expires_at: expiresAt,
         reactions: {},
@@ -543,8 +619,13 @@ export default async function handler(req, res) {
       const { thread_id, text, send_at, is_silent, reply_to } = body;
       const cleanText = String(text || '').trim().slice(0, 4000);
       const sendDate = new Date(send_at);
-      if (!thread_id || !cleanText || isNaN(sendDate.getTime())) {
-        return res.status(400).json({ error: 'Missing thread_id, text, or valid send_at timestamp' });
+      const nowMs = Date.now();
+      if (!thread_id || !cleanText || isNaN(sendDate.getTime()) || sendDate.getTime() > nowMs + 366 * 86400000) {
+        return res.status(400).json({ error: 'Missing thread_id, text, or valid send_at timestamp (max 1 year ahead)' });
+      }
+      const { count: schedCnt } = await db.from('scheduled_messages').select('id', { count: 'exact', head: true }).eq('sender_id', user.id).eq('status', 'pending');
+      if (Number(schedCnt || 0) >= 50) {
+        return res.status(429).json({ error: 'Maximum of 50 pending scheduled messages reached' });
       }
       const check = await ensureMember(String(thread_id).trim());
       if (!check.ok) return res.status(check.status).json({ error: check.error });
@@ -558,7 +639,7 @@ export default async function handler(req, res) {
           sender_name: user.user_metadata?.full_name || myEmail.split('@')[0],
           text: cleanText,
           is_silent: Boolean(is_silent),
-          reply_to: reply_to && typeof reply_to === 'object' ? reply_to : null,
+          reply_to: reply_to && typeof reply_to === 'object' ? { id: String(reply_to.id || '').slice(0, 64), sender: String(reply_to.sender || 'Member').slice(0, 80), text: String(reply_to.text || '').slice(0, 240) } : null,
           send_at: sendDate.toISOString(),
           status: 'pending',
         })
@@ -678,7 +759,21 @@ export default async function handler(req, res) {
         if (!ct.includes('text/html')) {
           return res.status(200).json({ ok: true, preview: { url: parsed.toString(), host, title: host, description: '' } });
         }
-        const htmlText = (await r.text()).slice(0, 80000);
+        let htmlText = '';
+        if (r.body && typeof r.body.getReader === 'function') {
+          const reader = r.body.getReader();
+          const decoder = new TextDecoder('utf-8');
+          let bytesRead = 0;
+          while (bytesRead < 80000) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            if (value) { bytesRead += value.byteLength; htmlText += decoder.decode(value, { stream: true }); }
+          }
+          try { await reader.cancel(); } catch {}
+          htmlText = htmlText.slice(0, 80000);
+        } else {
+          htmlText = (await r.text()).slice(0, 80000);
+        }
         const getMeta = (prop) => {
           const rx = new RegExp(`<meta[^>]+(?:property|name)=["']${prop}["'][^>]+content=["']([^"']{1,300})["']`, 'i');
           const m = rx.exec(htmlText);
@@ -832,7 +927,8 @@ export default async function handler(req, res) {
     if (action === 'toggle_reaction' && req.method === 'POST') {
       const { thread_id, message_id, emoji } = body;
       const cleanEmoji = String(emoji || '').trim().slice(0, 12);
-      if (!thread_id || !message_id || !cleanEmoji || cleanEmoji === '_edited' || cleanEmoji === '_users') {
+      const reservedReactKeys = ['_edited', '_users', '__proto__', 'constructor', 'prototype', 'toString', 'valueOf', 'hasOwnProperty'];
+      if (!thread_id || !message_id || !cleanEmoji || reservedReactKeys.includes(cleanEmoji)) {
         return res.status(400).json({ error: 'Invalid reaction parameters' });
       }
       const check = await ensureMember(String(thread_id).trim());
@@ -880,7 +976,11 @@ export default async function handler(req, res) {
       const check = await ensureMember(String(thread_id).trim());
       if (!check.ok) return res.status(check.status).json({ error: check.error });
 
-      const pinVal = message_id && /^[0-9a-f-]{36}$/i.test(String(message_id)) ? String(message_id) : null;
+      const pinVal = message_id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(message_id)) ? String(message_id) : null;
+      if (pinVal) {
+        const { data: pinMsg } = await db.from('chat_messages').select('id').eq('id', pinVal).eq('thread_id', thread_id).maybeSingle();
+        if (!pinMsg) return res.status(404).json({ error: 'Message does not belong to this thread' });
+      }
       const { data: updated, error: updErr } = await db
         .from('chat_threads')
         .update({ pinned_message_id: pinVal })
