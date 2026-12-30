@@ -1,17 +1,20 @@
-const CACHE_NAME = 'omn1-teams-shell-v6.6.1-v9';
+const CACHE_NAME = 'omn1-teams-shell-v6.6.1-v14';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
-  '/assets/config.js?v=6.6.1-v9',
-  '/assets/boot.min.js?v=6.6.1-v9',
-  '/assets/app.min.css?v=6.6.1-v9',
-  '/assets/app.min.js?v=6.6.1-v9',
-  '/assets/bg-proc.min.js?v=6.6.1-v9',
+  '/assets/config.js?v=6.6.1-v14',
+  '/assets/boot.min.js?v=6.6.1-v14',
+  '/assets/app.min.css?v=6.6.1-v14',
+  '/assets/app.min.js?v=6.6.1-v14',
+  '/assets/bg-proc.min.js?v=6.6.1-v14',
   '/manifest.json',
-  '/icon-192.png',
-  '/icon-512.png',
-  '/icon-maskable-512.png',
-  '/apple-touch-icon.png',
+  '/favicon.ico?v=6.6.1-v14',
+  '/favicon.png?v=6.6.1-v14',
+  '/omn1-logo.png?v=6.6.1-v14',
+  '/icon-192.png?v=6.6.1-v14',
+  '/icon-512.png?v=6.6.1-v14',
+  '/icon-maskable-512.png?v=6.6.1-v14',
+  '/apple-touch-icon.png?v=6.6.1-v14',
 ];
 
 self.addEventListener('install', (event) => {
@@ -46,8 +49,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put('/index.html', copy)).catch(() => {});
+          if (res && res.status === 200 && (res.headers.get('content-type') || '').toLowerCase().includes('text/html')) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put('/index.html', copy)).catch(() => {});
+          }
           return res;
         })
         .catch(() => caches.match('/index.html'))
@@ -85,8 +90,8 @@ self.addEventListener('push', (event) => {
 
   const options = {
     body: payload.body || '',
-    icon: '/icon-192.png',
-    badge: '/icon-192.png',
+    icon: '/icon-192.png?v=6.6.1-v14',
+    badge: '/icon-192.png?v=6.6.1-v14',
     tag: payload.tag || 'omn1-general',
     renotify: !payload.silent,
     silent: Boolean(payload.silent),

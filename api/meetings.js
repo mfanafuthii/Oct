@@ -4,6 +4,37 @@ function cleanEnv(val) {
   return String(val || '').trim().replace(/^['"]|['"]$/g, '');
 }
 
+
+const _memRlBuckets = new Map();
+async function checkRateLimit(supabaseClient, key, maxHits, windowSec) {
+  const cleanKey = String(key || '').slice(0, 220);
+  if (!cleanKey) return { allowed: true, retryAfterSec: 0 };
+  if (supabaseClient) {
+    try {
+      const { data, error } = await supabaseClient.rpc('check_rate_limit', {
+        p_key: cleanKey,
+        p_max: maxHits,
+        p_window_sec: windowSec,
+      });
+      if (!error && data && typeof data.allowed === 'boolean') {
+        return { allowed: data.allowed, retryAfterSec: Number(data.retry_after_sec || 0) };
+      }
+    } catch {}
+  }
+  const now = Date.now();
+  if (_memRlBuckets.size > 4000) _memRlBuckets.clear();
+  const rec = _memRlBuckets.get(cleanKey);
+  if (!rec || rec.resetAt <= now) {
+    _memRlBuckets.set(cleanKey, { count: 1, resetAt: now + windowSec * 1000 });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  rec.count += 1;
+  if (rec.count > maxHits) {
+    return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((rec.resetAt - now) / 1000)) };
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
 function getServerSupabaseKey() {
   return cleanEnv(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY);
 }
@@ -98,6 +129,8 @@ export default async function handler(req, res) {
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
     const action = req.query.action || body.action;
+    const mtRl = await checkRateLimit(supabase, `mtg:${user.id}`, 40, 60);
+    if (!mtRl.allowed) return res.status(429).json({ error: `Too many requests. Try again in ${mtRl.retryAfterSec}s.` });
     const myEmail = (user.email || '').toLowerCase();
 
     if (action === 'lookup_user') {
@@ -121,7 +154,7 @@ export default async function handler(req, res) {
       const [ownedRes, invRes] = await Promise.all([
         supabase
           .from('meetings')
-          .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, reminder_sent, created_at')
+          .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, waiting_room, reminder_sent, created_at')
           .neq('description', '[INSTANT]')
           .eq('host_id', user.id)
           .order('start_time', { ascending: true })
@@ -129,7 +162,7 @@ export default async function handler(req, res) {
         myEmail
           ? supabase
               .from('meetings')
-              .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, reminder_sent, created_at')
+              .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, waiting_room, reminder_sent, created_at')
               .neq('description', '[INSTANT]')
               .contains('invitees', [myEmail])
               .order('start_time', { ascending: true })
@@ -147,7 +180,7 @@ export default async function handler(req, res) {
     }
 
     if (action === 'create' && req.method === 'POST') {
-      const { title, description, room_code, start_time, invitees, recurrence, timezone } = body;
+      const { title, description, room_code, start_time, invitees, recurrence, timezone, waiting_room } = body;
       const cleanRoom = String(room_code || '').trim();
       if (!title || !cleanRoom || !start_time || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(cleanRoom)) {
         return res.status(400).json({ error: 'Missing or invalid title, room_code, or start_time' });
@@ -186,13 +219,81 @@ export default async function handler(req, res) {
           recurrence: cleanRec,
           rsvps: initialRsvps,
           timezone: cleanTz,
+          waiting_room: Boolean(waiting_room),
           reminder_sent: false,
         })
-        .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, reminder_sent, created_at')
+        .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, waiting_room, reminder_sent, created_at')
         .single();
 
       if (error) return res.status(500).json({ error: error.message });
       return res.status(201).json({ meeting: data });
+    }
+
+
+    if (action === 'update' && req.method === 'POST') {
+      const { meeting_id, title, description, start_time, invitees, recurrence, timezone, waiting_room } = body;
+      if (!meeting_id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(meeting_id))) {
+        return res.status(400).json({ error: 'Invalid meeting_id' });
+      }
+      const { data: existing, error: selErr } = await supabase
+        .from('meetings')
+        .select('id, host_id, host_email, start_time, room_code')
+        .eq('id', meeting_id)
+        .maybeSingle();
+      if (selErr || !existing) return res.status(404).json({ error: 'Meeting not found' });
+      const isOwner = (existing.host_id && existing.host_id === user.id) || (!existing.host_id && (existing.host_email || '').toLowerCase() === myEmail);
+      if (!isOwner) return res.status(403).json({ error: 'Only the meeting host can edit this meeting' });
+
+      const patch = {};
+      if (title !== undefined) {
+        const cleanTitle = String(title || '').trim().slice(0, 200);
+        if (!cleanTitle) return res.status(400).json({ error: 'Meeting title cannot be empty' });
+        patch.title = cleanTitle;
+      }
+      if (description !== undefined) patch.description = String(description || '').slice(0, 2000);
+      if (start_time !== undefined) {
+        const parsedStart = new Date(start_time);
+        if (isNaN(parsedStart.getTime())) return res.status(400).json({ error: 'Invalid start_time timestamp' });
+        patch.start_time = parsedStart.toISOString();
+        if (patch.start_time !== existing.start_time) patch.reminder_sent = false;
+      }
+      if (Array.isArray(invitees)) {
+        patch.invitees = [...new Set(invitees.map((e) => String(e).trim().toLowerCase()).filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)))].slice(0, 100);
+      }
+      if (recurrence !== undefined) {
+        const allowedRec = ['none', 'daily', 'weekly', 'monthly'];
+        patch.recurrence = allowedRec.includes(String(recurrence).toLowerCase()) ? String(recurrence).toLowerCase() : 'none';
+      }
+      if (timezone !== undefined) patch.timezone = String(timezone || 'UTC').slice(0, 64);
+      if (waiting_room !== undefined) patch.waiting_room = Boolean(waiting_room);
+
+      const { data: updated, error: updErr } = await supabase
+        .from('meetings')
+        .update(patch)
+        .eq('id', meeting_id)
+        .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, waiting_room, reminder_sent, created_at')
+        .single();
+      if (updErr) return res.status(500).json({ error: updErr.message });
+      return res.status(200).json({ ok: true, meeting: updated });
+    }
+
+    if (action === 'delete' && req.method === 'POST') {
+      const { meeting_id } = body;
+      if (!meeting_id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(meeting_id))) {
+        return res.status(400).json({ error: 'Invalid meeting_id' });
+      }
+      const { data: existing, error: selErr } = await supabase
+        .from('meetings')
+        .select('id, title, host_id, host_email, invitees')
+        .eq('id', meeting_id)
+        .maybeSingle();
+      if (selErr || !existing) return res.status(404).json({ error: 'Meeting not found' });
+      const isOwner = (existing.host_id && existing.host_id === user.id) || (!existing.host_id && (existing.host_email || '').toLowerCase() === myEmail);
+      if (!isOwner) return res.status(403).json({ error: 'Only the meeting host can cancel this meeting' });
+
+      const { error: delErr } = await supabase.from('meetings').delete().eq('id', meeting_id);
+      if (delErr) return res.status(500).json({ error: delErr.message });
+      return res.status(200).json({ ok: true, deleted_id: meeting_id, title: existing.title, invitees: existing.invitees || [] });
     }
 
     if (action === 'rsvp' && req.method === 'POST') {
@@ -220,7 +321,7 @@ export default async function handler(req, res) {
         .from('meetings')
         .update({ rsvps: nextRsvps })
         .eq('id', meeting_id)
-        .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, reminder_sent, created_at')
+        .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, waiting_room, reminder_sent, created_at')
         .single();
       if (updErr) return res.status(500).json({ error: updErr.message });
       return res.status(200).json({ ok: true, meeting: updated });

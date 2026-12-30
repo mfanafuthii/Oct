@@ -6,6 +6,37 @@ function cleanEnv(val) {
   return String(val || '').trim().replace(/^['"]|['"]$/g, '');
 }
 
+
+const _memRlBuckets = new Map();
+async function checkRateLimit(supabaseClient, key, maxHits, windowSec) {
+  const cleanKey = String(key || '').slice(0, 220);
+  if (!cleanKey) return { allowed: true, retryAfterSec: 0 };
+  if (supabaseClient) {
+    try {
+      const { data, error } = await supabaseClient.rpc('check_rate_limit', {
+        p_key: cleanKey,
+        p_max: maxHits,
+        p_window_sec: windowSec,
+      });
+      if (!error && data && typeof data.allowed === 'boolean') {
+        return { allowed: data.allowed, retryAfterSec: Number(data.retry_after_sec || 0) };
+      }
+    } catch {}
+  }
+  const now = Date.now();
+  if (_memRlBuckets.size > 4000) _memRlBuckets.clear();
+  const rec = _memRlBuckets.get(cleanKey);
+  if (!rec || rec.resetAt <= now) {
+    _memRlBuckets.set(cleanKey, { count: 1, resetAt: now + windowSec * 1000 });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  rec.count += 1;
+  if (rec.count > maxHits) {
+    return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((rec.resetAt - now) / 1000)) };
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
 function getServerSupabaseKey() {
   return cleanEnv(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY);
 }
@@ -176,6 +207,31 @@ export default async function handler(req, res) {
     const myEmail = (user.email || '').toLowerCase();
     const myName = user.user_metadata?.full_name || myEmail.split('@')[0];
 
+    function isGroupAdmin(thread, email) {
+      const em = String(email || '').trim().toLowerCase();
+      if (!em || !thread) return false;
+      const admins = Array.isArray(thread.admin_emails) ? thread.admin_emails.map((x) => String(x).toLowerCase()).filter(Boolean) : [];
+      const members = Array.isArray(thread.members) ? thread.members.map((x) => String(x).toLowerCase()).filter(Boolean) : [];
+      if (!admins.length) return members.includes(em);
+      return admins.includes(em);
+    }
+
+    async function cleanupOldGroupAvatars(threadId, keepFileName = '') {
+      if (!threadId || isPublishableOrAnonKey(serviceKey)) return;
+      try {
+        const folder = `groups/${threadId}`;
+        const { data: listed } = await supabase.storage.from('avatars').list(folder, { limit: 50 });
+        if (!Array.isArray(listed) || !listed.length) return;
+        const toRemove = listed
+          .map((f) => f?.name)
+          .filter((nm) => nm && nm !== keepFileName)
+          .map((nm) => `${folder}/${nm}`);
+        if (toRemove.length) {
+          await supabase.storage.from('avatars').remove(toRemove);
+        }
+      } catch {}
+    }
+
     async function ensureMember(threadId) {
       const { data: thread, error } = await db
         .from('chat_threads')
@@ -188,6 +244,127 @@ export default async function handler(req, res) {
         return { ok: false, status: 403, error: 'Forbidden: you are not a member of this chat' };
       }
       return { ok: true, thread };
+    }
+
+
+    function verifyRasterMagicBytes(buf, mime) {
+      if (!buf || buf.length < 12) return false;
+      if (mime === 'image/jpeg') return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+      if (mime === 'image/png') {
+        return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47 &&
+          buf[4] === 0x0d && buf[5] === 0x0a && buf[6] === 0x1a && buf[7] === 0x0a;
+      }
+      if (mime === 'image/gif') {
+        const hdr = buf.subarray(0, 6).toString('ascii');
+        return hdr === 'GIF87a' || hdr === 'GIF89a';
+      }
+      if (mime === 'image/webp') {
+        return buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+          buf.subarray(8, 12).toString('ascii') === 'WEBP';
+      }
+      return false;
+    }
+
+    async function resolveGroupAvatarUpload(rawAvatar, threadId) {
+      const s = String(rawAvatar || '').trim();
+      if (!s) return { ok: true, avatarUrl: null };
+      if (/^https:\/\//i.test(s)) {
+        if (s.length > 1000 || /[\s<>"'`]/.test(s)) {
+          return { ok: false, error: 'Invalid group photo URL' };
+        }
+        return { ok: true, avatarUrl: s };
+      }
+      const mm = /^data:(image\/(jpeg|png|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/i.exec(s);
+      if (!mm) {
+        return { ok: false, error: 'Group photo must be a valid PNG, JPEG, WebP, or GIF image' };
+      }
+      const mime = mm[1].toLowerCase();
+      const extMap = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
+      const ext = extMap[mime] || 'jpg';
+      const b64Clean = mm[3].replace(/\s+/g, '');
+      if (b64Clean.length > 340000) {
+        return { ok: false, error: 'Group photo exceeds the 250 KB compressed limit' };
+      }
+      const buf = Buffer.from(b64Clean, 'base64');
+      if (!verifyRasterMagicBytes(buf, mime)) {
+        return { ok: false, error: 'Uploaded file bytes do not match a valid raster image' };
+      }
+      // Upload to public avatars bucket via service key when available
+      if (threadId && !isPublishableOrAnonKey(serviceKey)) {
+        try {
+          const objectPath = `groups/${threadId}/avatar-${Date.now()}.${ext}`;
+          const { error: upErr } = await supabase.storage
+            .from('avatars')
+            .upload(objectPath, buf, { contentType: mime, upsert: true, cacheControl: '3600' });
+          if (!upErr) {
+            const { data: pubData } = supabase.storage.from('avatars').getPublicUrl(objectPath);
+            if (pubData?.publicUrl && /^https:\/\//i.test(pubData.publicUrl)) {
+              const keepName = objectPath.split('/').pop();
+              await cleanupOldGroupAvatars(threadId, keepName);
+              return { ok: true, avatarUrl: pubData.publicUrl };
+            }
+          }
+        } catch {}
+      }
+      return { ok: true, avatarUrl: `data:${mime};base64,${b64Clean}` };
+    }
+
+    async function postGroupSystemMessage(threadId, text, eventType, details = {}) {
+      try {
+        const cleanText = String(text || '').trim().slice(0, 600);
+        if (!cleanText) return null;
+        const sysFileData = {
+          isSystemEvent: true,
+          eventType: String(eventType || 'group_updated').slice(0, 48),
+          actorEmail: myEmail,
+          actorName: myName,
+          ...details,
+        };
+        let { data: sysRow, error: sysErr } = await db
+          .from('chat_messages')
+          .insert({
+            thread_id: threadId,
+            sender_id: user.id,
+            sender_email: myEmail,
+            sender_name: myName,
+            text: cleanText,
+            file_data: sysFileData,
+            reactions: {},
+          })
+          .select()
+          .single();
+        if (sysErr && (sysErr.code === '42703' || sysErr.code === 'PGRST204')) {
+          ({ data: sysRow } = await db
+            .from('chat_messages')
+            .insert({
+              thread_id: threadId,
+              sender_id: user.id,
+              sender_email: myEmail,
+              sender_name: myName,
+              text: cleanText,
+              reactions: {},
+            })
+            .select()
+            .single());
+        }
+        return sysRow || null;
+      } catch {
+        return null;
+      }
+    }
+
+    async function resolveDisplayNames(emailsList) {
+      const clean = [...new Set((emailsList || []).map((e) => String(e || '').trim().toLowerCase()).filter(Boolean))];
+      const nameMap = new Map();
+      if (clean.length) {
+        try {
+          const { data: profs } = await db.from('profiles').select('email, display_name').in('email', clean);
+          (profs || []).forEach((p) => {
+            if (p?.email && p?.display_name) nameMap.set(p.email.toLowerCase(), p.display_name);
+          });
+        } catch {}
+      }
+      return clean.map((em) => nameMap.get(em) || em.split('@')[0]);
     }
 
     if (action === 'create_dm' && req.method === 'POST') {
@@ -316,18 +493,155 @@ export default async function handler(req, res) {
         else notFound.push(em);
       }
 
-      const { data: created, error: createErr } = await db
+      const rawAvatar = body.avatar_url ? String(body.avatar_url).trim() : '';
+      let precheckAvatar = { ok: true, avatarUrl: null };
+      if (rawAvatar) {
+        precheckAvatar = await resolveGroupAvatarUpload(rawAvatar, null);
+        if (!precheckAvatar.ok) return res.status(400).json({ error: precheckAvatar.error });
+      }
+
+      const cgRl = await checkRateLimit(supabase, `cg:${user.id}`, 10, 60);
+      if (!cgRl.allowed) return res.status(429).json({ error: `Please wait ${cgRl.retryAfterSec}s before creating another group.` });
+
+      let { data: created, error: createErr } = await db
         .from('chat_threads')
         .insert({
           name,
           type: 'group',
           members: [...new Set(verifiedMembers)].sort(),
+          created_by: user.id,
+          admin_emails: [myEmail],
         })
         .select()
         .single();
+      if (createErr && (createErr.code === '42703' || createErr.code === 'PGRST204')) {
+        ({ data: created, error: createErr } = await db
+          .from('chat_threads')
+          .insert({
+            name,
+            type: 'group',
+            members: [...new Set(verifiedMembers)].sort(),
+          })
+          .select()
+          .single());
+      }
 
       if (createErr) return res.status(500).json({ error: createErr.message });
-      return res.status(201).json({ thread: created, added: verifiedMembers.filter((e) => e !== myEmail), notFound });
+
+      let finalThread = created;
+      if (rawAvatar && created?.id) {
+        const uploaded = await resolveGroupAvatarUpload(rawAvatar, created.id);
+        if (uploaded.ok && uploaded.avatarUrl) {
+          const { data: updAv } = await db
+            .from('chat_threads')
+            .update({ avatar_url: uploaded.avatarUrl })
+            .eq('id', created.id)
+            .select()
+            .single();
+          if (updAv) finalThread = updAv;
+        }
+      }
+
+      const addedList = verifiedMembers.filter((e) => e !== myEmail);
+      const addedNames = addedList.length ? await resolveDisplayNames(addedList) : [];
+      const createdMsg = `${myName} created group "${name}"${addedNames.length ? ` with ${addedNames.join(', ')}` : ''}${finalThread?.avatar_url ? ' and set a group photo' : ''}`;
+      const systemMessage = await postGroupSystemMessage(created.id, createdMsg, 'group_created', { addedEmails: addedList });
+
+      return res.status(201).json({ thread: finalThread, added: addedList, notFound, systemMessage });
+    }
+
+    if (action === 'update_group' && req.method === 'POST') {
+      const threadId = String(body.thread_id || '').trim();
+      if (!threadId) return res.status(400).json({ error: 'Missing thread_id' });
+      const check = await ensureMember(threadId);
+      if (!check.ok) return res.status(check.status).json({ error: check.error });
+      if ((check.thread.type || 'dm') !== 'group') {
+        return res.status(400).json({ error: 'Only group chats can be updated here' });
+      }
+      if (!isGroupAdmin(check.thread, myEmail)) {
+        return res.status(403).json({ error: 'Only group admins can edit the group name or photo' });
+      }
+
+      const wantsRename = body.name !== undefined && body.name !== null;
+      const removeAvatar = Boolean(body.remove_avatar);
+      const rawAvatar = !removeAvatar && body.avatar_url ? String(body.avatar_url).trim() : '';
+
+      let nextName = check.thread.name;
+      let nextAvatar = check.thread.avatar_url || '';
+      const changes = [];
+      let eventType = 'group_updated';
+
+      if (wantsRename) {
+        const cleanName = String(body.name || '').trim().slice(0, 100);
+        if (!cleanName) return res.status(400).json({ error: 'Group name cannot be empty' });
+        if (cleanName !== check.thread.name) {
+          nextName = cleanName;
+          changes.push(`changed the group name to "${cleanName}"`);
+          eventType = 'group_renamed';
+        }
+      }
+
+      if (removeAvatar) {
+        if (check.thread.avatar_url) {
+          nextAvatar = '';
+          await cleanupOldGroupAvatars(threadId, '');
+          changes.push('removed the group photo');
+          if (eventType === 'group_updated') eventType = 'group_photo_removed';
+        }
+      } else if (rawAvatar) {
+        const resolved = await resolveGroupAvatarUpload(rawAvatar, threadId);
+        if (!resolved.ok) return res.status(400).json({ error: resolved.error });
+        if (resolved.avatarUrl && resolved.avatarUrl !== (check.thread.avatar_url || '')) {
+          nextAvatar = resolved.avatarUrl;
+          changes.push('changed the group photo');
+          if (eventType === 'group_updated') eventType = 'group_photo_updated';
+        }
+      }
+
+      let updatedThread = check.thread;
+      let systemMessage = null;
+      if (changes.length) {
+        const { data: saved, error: updErr } = await db
+          .from('chat_threads')
+          .update({ name: nextName, avatar_url: nextAvatar })
+          .eq('id', threadId)
+          .select()
+          .single();
+
+        if (updErr) {
+          if (updErr.code === '42703' || /avatar_url/i.test(updErr.message || '')) {
+            return res.status(500).json({ error: 'Run omn1-supabase-setup-v6.6.1-v14.sql in Supabase first to add group avatar support.' });
+          }
+          try {
+            const { data: rpcRes, error: rpcErr } = await userSupabase.rpc('update_group_info', {
+              p_thread_id: threadId,
+              p_name: wantsRename ? nextName : null,
+              p_avatar_url: rawAvatar ? nextAvatar : null,
+              p_remove_avatar: removeAvatar,
+            });
+            if (!rpcErr && rpcRes?.ok && rpcRes?.thread) {
+              return res.status(200).json({
+                ok: true,
+                thread: rpcRes.thread,
+                changes: rpcRes.changes || changes,
+                systemMessage: rpcRes.system_message || null,
+                notifyEmails: (rpcRes.thread.members || []).map((e) => String(e).toLowerCase()).filter((e) => e && e !== myEmail),
+              });
+            }
+          } catch {}
+          return res.status(500).json({ error: updErr.message });
+        }
+        if (saved) updatedThread = saved;
+        systemMessage = await postGroupSystemMessage(threadId, `${myName} ${changes.join(' and ')}`, eventType);
+      }
+
+      return res.status(200).json({
+        ok: true,
+        thread: updatedThread,
+        changes,
+        systemMessage,
+        notifyEmails: (updatedThread.members || []).map((e) => String(e).toLowerCase()).filter((e) => e && e !== myEmail),
+      });
     }
 
     if (action === 'add_group_members' && req.method === 'POST') {
@@ -346,11 +660,18 @@ export default async function handler(req, res) {
         });
         if (!rpcErr && rpcRes && typeof rpcRes === 'object') {
           if (!rpcRes.ok) return res.status(403).json({ error: rpcRes.error || 'Could not add members' });
+          let sysMsg = rpcRes.system_message || null;
+          if (!sysMsg && Array.isArray(rpcRes.added) && rpcRes.added.length) {
+            const addedNames = await resolveDisplayNames(rpcRes.added);
+            sysMsg = await postGroupSystemMessage(threadId, `${myName} added ${addedNames.join(', ')} to the group`, 'members_added', { addedEmails: rpcRes.added });
+          }
           return res.status(200).json({
             ok: true,
             thread: rpcRes.thread,
             added: rpcRes.added || [],
             notFound: rpcRes.not_found || [],
+            systemMessage: sysMsg,
+            notifyEmails: ((rpcRes.thread?.members) || []).map((e) => String(e).toLowerCase()).filter((e) => e && e !== myEmail),
           });
         }
       } catch {}
@@ -359,6 +680,9 @@ export default async function handler(req, res) {
       if (!check.ok) return res.status(check.status).json({ error: check.error });
       if ((check.thread.type || 'dm') !== 'group') {
         return res.status(400).json({ error: 'Members can only be added to group chats' });
+      }
+      if (!isGroupAdmin(check.thread, myEmail)) {
+        return res.status(403).json({ error: 'Only group admins can add members' });
       }
       const nextSet = new Set((check.thread.members || []).map((e) => String(e).toLowerCase()).filter(Boolean));
       const added = [];
@@ -385,7 +709,112 @@ export default async function handler(req, res) {
         if (updErr) return res.status(500).json({ error: updErr.message });
         if (saved) updatedThread = saved;
       }
-      return res.status(200).json({ ok: true, thread: updatedThread, added, notFound });
+      let systemMessage = null;
+      if (added.length) {
+        const addedNames = await resolveDisplayNames(added);
+        systemMessage = await postGroupSystemMessage(threadId, `${myName} added ${addedNames.join(', ')} to the group`, 'members_added', { addedEmails: added });
+      }
+      return res.status(200).json({
+        ok: true,
+        thread: updatedThread,
+        added,
+        notFound,
+        systemMessage,
+        notifyEmails: (updatedThread.members || []).map((e) => String(e).toLowerCase()).filter((e) => e && e !== myEmail),
+      });
+    }
+
+
+    if (action === 'remove_group_member' && req.method === 'POST') {
+      const threadId = String(body.thread_id || '').trim();
+      const targetEmail = String(body.email || '').trim().toLowerCase();
+      if (!threadId || !targetEmail || !targetEmail.includes('@')) {
+        return res.status(400).json({ error: 'Missing thread_id or target email' });
+      }
+      try {
+        const { data: rpcRes, error: rpcErr } = await userSupabase.rpc('remove_group_member', {
+          p_thread_id: threadId,
+          p_target_email: targetEmail,
+        });
+        if (!rpcErr && rpcRes && typeof rpcRes === 'object') {
+          if (!rpcRes.ok) return res.status(403).json({ error: rpcRes.error || 'Could not remove member' });
+          return res.status(200).json({
+            ok: true,
+            thread: rpcRes.thread,
+            removed: rpcRes.removed,
+            systemMessage: rpcRes.system_message || null,
+          });
+        }
+      } catch {}
+
+      const check = await ensureMember(threadId);
+      if (!check.ok) return res.status(check.status).json({ error: check.error });
+      if ((check.thread.type || 'dm') !== 'group') return res.status(400).json({ error: 'Not a group chat' });
+      if (!isGroupAdmin(check.thread, myEmail)) return res.status(403).json({ error: 'Only group admins can remove members' });
+      if (targetEmail === myEmail) return res.status(400).json({ error: 'Use Leave Group to remove yourself' });
+      const nextMembers = (check.thread.members || []).map((m) => String(m).toLowerCase()).filter((m) => m && m !== targetEmail).sort();
+      let nextAdmins = (check.thread.admin_emails || []).map((a) => String(a).toLowerCase()).filter((a) => a && a !== targetEmail && nextMembers.includes(a)).sort();
+      if (!nextAdmins.length && nextMembers.length) nextAdmins = [nextMembers[0]];
+      const { data: saved, error: updErr } = await db
+        .from('chat_threads')
+        .update({ members: nextMembers, admin_emails: nextAdmins })
+        .eq('id', threadId)
+        .select()
+        .single();
+      if (updErr) return res.status(500).json({ error: updErr.message });
+      const [tName] = await resolveDisplayNames([targetEmail]);
+      const systemMessage = await postGroupSystemMessage(threadId, `${myName} removed ${tName} from the group`, 'member_removed', { removedEmail: targetEmail });
+      return res.status(200).json({ ok: true, thread: saved, removed: targetEmail, systemMessage });
+    }
+
+    if (action === 'set_group_admin' && req.method === 'POST') {
+      const threadId = String(body.thread_id || '').trim();
+      const targetEmail = String(body.email || '').trim().toLowerCase();
+      const isAdmin = Boolean(body.is_admin);
+      if (!threadId || !targetEmail || !targetEmail.includes('@')) {
+        return res.status(400).json({ error: 'Missing thread_id or target email' });
+      }
+      try {
+        const { data: rpcRes, error: rpcErr } = await userSupabase.rpc('set_group_admin', {
+          p_thread_id: threadId,
+          p_target_email: targetEmail,
+          p_is_admin: isAdmin,
+        });
+        if (!rpcErr && rpcRes && typeof rpcRes === 'object') {
+          if (!rpcRes.ok) return res.status(403).json({ error: rpcRes.error || 'Could not update admin role' });
+          return res.status(200).json({
+            ok: true,
+            thread: rpcRes.thread,
+            systemMessage: rpcRes.system_message || null,
+          });
+        }
+      } catch {}
+
+      const check = await ensureMember(threadId);
+      if (!check.ok) return res.status(check.status).json({ error: check.error });
+      if ((check.thread.type || 'dm') !== 'group') return res.status(400).json({ error: 'Not a group chat' });
+      if (!isGroupAdmin(check.thread, myEmail)) return res.status(403).json({ error: 'Only group admins can manage admin roles' });
+      const members = (check.thread.members || []).map((m) => String(m).toLowerCase());
+      if (!members.includes(targetEmail)) return res.status(404).json({ error: 'User is not a member of this group' });
+      const admSet = new Set((check.thread.admin_emails || []).map((a) => String(a).toLowerCase()).filter(Boolean));
+      if (isAdmin) admSet.add(targetEmail);
+      else admSet.delete(targetEmail);
+      if (!admSet.size) return res.status(400).json({ error: 'A group must keep at least one admin' });
+      const { data: saved, error: updErr } = await db
+        .from('chat_threads')
+        .update({ admin_emails: [...admSet].sort() })
+        .eq('id', threadId)
+        .select()
+        .single();
+      if (updErr) return res.status(500).json({ error: updErr.message });
+      const [tName] = await resolveDisplayNames([targetEmail]);
+      const systemMessage = await postGroupSystemMessage(
+        threadId,
+        isAdmin ? `${myName} made ${tName} a group admin` : `${myName} removed admin role from ${tName}`,
+        'admin_updated',
+        { targetEmail, isAdmin },
+      );
+      return res.status(200).json({ ok: true, thread: saved, systemMessage });
     }
 
     if (action === 'list_profiles') {
@@ -399,15 +828,18 @@ export default async function handler(req, res) {
     }
 
     if (action === 'list_threads') {
+      const offset = Math.max(0, Number(req.query.offset ?? body.offset ?? 0) || 0);
+      const limit = Math.max(10, Math.min(200, Number(req.query.limit ?? body.limit ?? 100) || 100));
       const { data, error } = await db
         .from('chat_threads')
         .select('*')
         .contains('members', [myEmail])
         .order('created_at', { ascending: false })
-        .limit(100);
+        .range(offset, offset + limit);
 
       if (error) return res.status(500).json({ error: error.message });
-      return res.status(200).json({ threads: data || [] });
+      const rows = data || [];
+      return res.status(200).json({ threads: rows.slice(0, limit), hasMore: rows.length > limit });
     }
 
     if (action === 'list_messages') {
@@ -417,18 +849,28 @@ export default async function handler(req, res) {
       const check = await ensureMember(threadId);
       if (!check.ok) return res.status(check.status).json({ error: check.error });
 
-      const { data, error } = await db
+      const limit = Math.max(10, Math.min(100, Number(req.query.limit ?? body.limit ?? 80) || 80));
+      const before = String(req.query.before || body.before || '').trim();
+      let q = db
         .from('chat_messages')
         .select('*')
-        .eq('thread_id', threadId)
+        .eq('thread_id', threadId);
+      if (before && !isNaN(Date.parse(before))) {
+        q = q.lt('created_at', new Date(before).toISOString());
+      }
+      const { data, error } = await q
         .order('created_at', { ascending: false })
-        .limit(80);
+        .limit(limit + 1);
 
       if (error) return res.status(500).json({ error: error.message });
-      return res.status(200).json({ messages: (data || []).slice().reverse() });
+      const rows = data || [];
+      const hasMore = rows.length > limit;
+      return res.status(200).json({ messages: rows.slice(0, limit).reverse(), hasMore });
     }
 
     if (action === 'send_message' && req.method === 'POST') {
+      const msgRl = await checkRateLimit(supabase, `msg:${user.id}`, 60, 60);
+      if (!msgRl.allowed) return res.status(429).json({ error: `Sending too fast. Please wait ${msgRl.retryAfterSec}s.` });
       const { id, thread_id, text, file_data, reply_to, is_silent } = body;
       if (!thread_id || (!text && !file_data)) {
         return res.status(400).json({ error: 'Missing thread_id or message content' });
@@ -458,6 +900,10 @@ export default async function handler(req, res) {
           }
         }
         safeFileData = { ...file_data };
+        // Strip reserved server-only system-event keys so clients cannot spoof group audit banners
+        for (const reservedKey of ['isSystemEvent', 'eventType', 'actorEmail', 'actorName', 'addedEmails', 'removedEmail', 'targetEmail', 'isAdmin', 'seconds']) {
+          delete safeFileData[reservedKey];
+        }
         if (safeFileData.isPoll && Array.isArray(safeFileData.options)) {
           safeFileData.question = String(safeFileData.question || 'Poll').slice(0, 200);
           safeFileData.options = safeFileData.options.slice(0, 12).map((o) => ({ text: String(o?.text || 'Option').slice(0, 120), voters: [], votes: 0 }));
@@ -605,6 +1051,7 @@ export default async function handler(req, res) {
       const check = await ensureMember(threadId);
       if (!check.ok) return res.status(check.status).json({ error: check.error });
 
+      const prevSecs = Number(check.thread.disappear_after_sec || 0);
       const { data: updated, error: uErr } = await db
         .from('chat_threads')
         .update({ disappear_after_sec: secs })
@@ -612,7 +1059,17 @@ export default async function handler(req, res) {
         .select()
         .single();
       if (uErr) return res.status(500).json({ error: uErr.message });
-      return res.status(200).json({ ok: true, thread: updated });
+      let systemMessage = null;
+      if ((check.thread.type || 'dm') === 'group' && prevSecs !== secs) {
+        const lbl = secs === 0 ? 'turned off auto-expire messages' : `set auto-expire messages to ${secs === 86400 ? '24 hours' : '7 days'}`;
+        systemMessage = await postGroupSystemMessage(threadId, `${myName} ${lbl}`, 'disappear_changed', { seconds: secs });
+      }
+      return res.status(200).json({
+        ok: true,
+        thread: updated,
+        systemMessage,
+        notifyEmails: (updated.members || []).map((e) => String(e).toLowerCase()).filter((e) => e && e !== myEmail),
+      });
     }
 
     if (action === 'schedule_message' && req.method === 'POST') {
@@ -745,13 +1202,17 @@ export default async function handler(req, res) {
       try {
         const ctrl = new AbortController();
         const tid = setTimeout(() => ctrl.abort(), 3500);
-        const r = await fetch(parsed.toString(), {
-          method: 'GET',
-          headers: { 'User-Agent': 'OMN1TeamsLinkPreview/1.0' },
-          signal: ctrl.signal,
-          redirect: 'manual',
-        });
-        clearTimeout(tid);
+        let r;
+        try {
+          r = await fetch(parsed.toString(), {
+            method: 'GET',
+            headers: { 'User-Agent': 'OMN1TeamsLinkPreview/1.0' },
+            signal: ctrl.signal,
+            redirect: 'manual',
+          });
+        } finally {
+          clearTimeout(tid);
+        }
         if (r.status >= 300 && r.status < 400) {
           return res.status(200).json({ ok: true, preview: { url: parsed.toString(), host, siteName: host, title: host, description: '' } });
         }
@@ -971,7 +1432,7 @@ export default async function handler(req, res) {
     }
 
     if (action === 'pin_message' && req.method === 'POST') {
-      const { thread_id, message_id } = body;
+      const { thread_id, message_id, pin_action } = body;
       if (!thread_id) return res.status(400).json({ error: 'Missing thread_id' });
       const check = await ensureMember(String(thread_id).trim());
       if (!check.ok) return res.status(check.status).json({ error: check.error });
@@ -981,15 +1442,51 @@ export default async function handler(req, res) {
         const { data: pinMsg } = await db.from('chat_messages').select('id').eq('id', pinVal).eq('thread_id', thread_id).maybeSingle();
         if (!pinMsg) return res.status(404).json({ error: 'Message does not belong to this thread' });
       }
-      const { data: updated, error: updErr } = await db
+      const prevList = Array.isArray(check.thread.pinned_message_ids) && check.thread.pinned_message_ids.length
+        ? check.thread.pinned_message_ids.filter(Boolean)
+        : (check.thread.pinned_message_id ? [check.thread.pinned_message_id] : []);
+      let nextList = [...prevList];
+      const mode = String(pin_action || (pinVal ? 'add' : 'clear')).toLowerCase();
+      if (mode === 'clear' || !pinVal) {
+        nextList = mode === 'remove' && pinVal ? nextList.filter((id) => id !== pinVal) : [];
+      } else if (mode === 'remove') {
+        nextList = nextList.filter((id) => id !== pinVal);
+      } else {
+        nextList = [pinVal, ...nextList.filter((id) => id !== pinVal)].slice(0, 5);
+      }
+      const primaryPin = nextList[0] || null;
+      let { data: updated, error: updErr } = await db
         .from('chat_threads')
-        .update({ pinned_message_id: pinVal })
+        .update({ pinned_message_id: primaryPin, pinned_message_ids: nextList })
         .eq('id', thread_id)
         .select()
         .single();
+      if (updErr && (updErr.code === '42703' || updErr.code === 'PGRST204')) {
+        ({ data: updated, error: updErr } = await db
+          .from('chat_threads')
+          .update({ pinned_message_id: primaryPin })
+          .eq('id', thread_id)
+          .select()
+          .single());
+      }
 
       if (updErr) return res.status(500).json({ error: updErr.message });
-      return res.status(200).json({ ok: true, thread: updated });
+      let systemMessage = null;
+      const changed = JSON.stringify(prevList) !== JSON.stringify(nextList);
+      if ((check.thread.type || 'dm') === 'group' && changed) {
+        systemMessage = await postGroupSystemMessage(
+          String(thread_id).trim(),
+          mode === 'remove' || mode === 'clear' || !pinVal ? `${myName} unpinned a message` : `${myName} pinned a message`,
+          mode === 'remove' || mode === 'clear' || !pinVal ? 'message_unpinned' : 'message_pinned',
+        );
+      }
+      return res.status(200).json({
+        ok: true,
+        thread: updated,
+        pinned_message_ids: nextList,
+        systemMessage,
+        notifyEmails: (updated.members || []).map((e) => String(e).toLowerCase()).filter((e) => e && e !== myEmail),
+      });
     }
 
     if (action === 'delete_message' && req.method === 'POST') {
@@ -1046,14 +1543,32 @@ export default async function handler(req, res) {
         .filter((m) => m !== myEmail);
 
       if (remaining.length > 0) {
-        const { error: updErr } = await db
+        let systemMessage = null;
+        if ((check.thread.type || 'dm') === 'group') {
+          systemMessage = await postGroupSystemMessage(threadId, `${myName} left the group`, 'member_left');
+        }
+        let remAdmins = (check.thread.admin_emails || []).map((a) => String(a).toLowerCase()).filter((a) => a && a !== myEmail && remaining.includes(a));
+        if ((check.thread.type || 'dm') === 'group' && !remAdmins.length && remaining.length) {
+          remAdmins = [remaining[0]];
+        }
+        let { error: updErr } = await db
           .from('chat_threads')
-          .update({ members: remaining })
+          .update({ members: remaining, admin_emails: remAdmins })
           .eq('id', threadId);
+        if (updErr && (updErr.code === '42703' || updErr.code === 'PGRST204')) {
+          ({ error: updErr } = await db.from('chat_threads').update({ members: remaining }).eq('id', threadId));
+        }
         if (updErr) return res.status(500).json({ error: updErr.message });
-        return res.status(200).json({ ok: true, left_thread_id: threadId });
+        return res.status(200).json({
+          ok: true,
+          left_thread_id: threadId,
+          group_name: check.thread.name,
+          remaining_members: remaining,
+          systemMessage,
+        });
       }
 
+      await cleanupOldGroupAvatars(threadId, '');
       await db.from('chat_messages').delete().eq('thread_id', threadId);
       const { error: thrErr } = await db
         .from('chat_threads')

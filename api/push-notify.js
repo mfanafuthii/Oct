@@ -4,6 +4,37 @@ function cleanEnv(val) {
   return String(val || '').trim().replace(/^['"]|['"]$/g, '');
 }
 
+
+const _memRlBuckets = new Map();
+async function checkRateLimit(supabaseClient, key, maxHits, windowSec) {
+  const cleanKey = String(key || '').slice(0, 220);
+  if (!cleanKey) return { allowed: true, retryAfterSec: 0 };
+  if (supabaseClient) {
+    try {
+      const { data, error } = await supabaseClient.rpc('check_rate_limit', {
+        p_key: cleanKey,
+        p_max: maxHits,
+        p_window_sec: windowSec,
+      });
+      if (!error && data && typeof data.allowed === 'boolean') {
+        return { allowed: data.allowed, retryAfterSec: Number(data.retry_after_sec || 0) };
+      }
+    } catch {}
+  }
+  const now = Date.now();
+  if (_memRlBuckets.size > 4000) _memRlBuckets.clear();
+  const rec = _memRlBuckets.get(cleanKey);
+  if (!rec || rec.resetAt <= now) {
+    _memRlBuckets.set(cleanKey, { count: 1, resetAt: now + windowSec * 1000 });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  rec.count += 1;
+  if (rec.count > maxHits) {
+    return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((rec.resetAt - now) / 1000)) };
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
 function getServerSupabaseKey() {
   return cleanEnv(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY);
 }
@@ -118,6 +149,8 @@ export default async function handler(req, res) {
     }
 
     if (action === 'send' && req.method === 'POST') {
+      const pRl = await checkRateLimit(supabase, `push:${user.id}`, 30, 60);
+      if (!pRl.allowed) return res.status(429).json({ error: `Push rate limit reached. Try again in ${pRl.retryAfterSec}s.` });
       if (!vapidPublicKey || !vapidPrivateKey) {
         return res.status(200).json({
           ok: true,

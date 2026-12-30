@@ -207,7 +207,7 @@ export default async function handler(req, res) {
       if (typeof purged === 'number') purgedCount = purged;
     } catch {}
 
-    return res.status(200).json({ ok: true, remindersSent: sentCount, scheduledDispatched, purgedCount });
+    return res.status(200).json({ ok: true, remindersSent: sentCount, scheduledDispatched, purgedCount, windowMinutes: windowMins });
   } catch (err) {
     console.error('send-reminders error:', err);
     return res.status(500).json({ error: err?.message || 'Reminder job failed' });

@@ -1,5 +1,5 @@
 -- =============================================================================
--- OMN1 TEAMS APP v6.6.1 (v8) — SECURITY HARDENING, GROUP MEMBERS RPC, PUSH/PROFILE LOCKDOWN & REAL TICKS
+-- OMN1 TEAMS APP v6.6.1 (v14) — GROUP ADMINS, MULTI-PIN, PERSISTENT RATE LIMITS, ACCOUNT CLEANUP & HARDENING
 -- Make sure NO text is highlighted in the SQL Editor before clicking "Run".
 -- =============================================================================
 
@@ -35,6 +35,20 @@ $fn$;
 revoke all on function public.teams_auth_email() from public, anon;
 grant execute on function public.teams_auth_email() to authenticated, service_role;
 
+create or replace function public.is_group_admin(p_admins text[], p_members text[], p_email text)
+returns boolean
+language sql
+immutable
+as $fn$
+  select case
+    when p_email is null or trim(p_email) = '' then false
+    when coalesce(array_length(p_admins, 1), 0) = 0 then exists (select 1 from unnest(coalesce(p_members, '{}'::text[])) as m where lower(m) = lower(p_email))
+    else exists (select 1 from unnest(p_admins) as a where lower(a) = lower(p_email))
+  end;
+$fn$;
+revoke all on function public.is_group_admin(text[], text[], text) from public, anon;
+grant execute on function public.is_group_admin(text[], text[], text) to authenticated, service_role;
+
 -- 2. Chat Threads table (created early so RPCs can return/reference it)
 create table if not exists public.chat_threads (
   id uuid primary key default gen_random_uuid(),
@@ -43,6 +57,10 @@ create table if not exists public.chat_threads (
   type text not null default 'dm',
   members text[] not null default '{}',
   pinned_message_id uuid,
+  pinned_message_ids uuid[] not null default '{}',
+  created_by uuid,
+  admin_emails text[] not null default '{}',
+  avatar_url text not null default '',
   created_at timestamptz not null default now()
 );
 
@@ -52,6 +70,23 @@ alter table public.chat_threads add column if not exists type text not null defa
 alter table public.chat_threads add column if not exists members text[] not null default '{}';
 alter table public.chat_threads add column if not exists pinned_message_id uuid;
 alter table public.chat_threads add column if not exists disappear_after_sec int not null default 0;
+alter table public.chat_threads add column if not exists avatar_url text not null default '';
+alter table public.chat_threads add column if not exists created_by uuid;
+alter table public.chat_threads add column if not exists admin_emails text[] not null default '{}';
+alter table public.chat_threads add column if not exists pinned_message_ids uuid[] not null default '{}';
+
+-- Backfill legacy group chats so existing members are not locked out of admin controls
+update public.chat_threads
+set admin_emails = members
+where coalesce(type, 'dm') = 'group'
+  and coalesce(array_length(admin_emails, 1), 0) = 0
+  and coalesce(array_length(members, 1), 0) > 0;
+
+-- Backfill pinned_message_ids from legacy pinned_message_id
+update public.chat_threads
+set pinned_message_ids = array[pinned_message_id]
+where pinned_message_id is not null
+  and coalesce(array_length(pinned_message_ids, 1), 0) = 0;
 alter table public.chat_threads add column if not exists created_at timestamptz not null default now();
 
 update public.chat_threads set dm_key = null where dm_key = '';
@@ -159,36 +194,86 @@ security definer
 set search_path = public, auth
 as $fn$
 declare
+  v_uid uuid := auth.uid();
   v_my_email text := public.teams_auth_email();
-  v_members text[];
+  v_my_name text;
+  v_thread public.chat_threads;
   v_remaining text[];
+  v_rem_admins text[];
+  v_promoted_email text;
+  v_sys_msg public.chat_messages;
 begin
-  if auth.uid() is null or v_my_email = '' then
+  if v_uid is null or v_my_email = '' then
     return jsonb_build_object('ok', false, 'error', 'Not authenticated');
   end if;
 
-  select members into v_members
+  select * into v_thread
   from public.chat_threads
   where id = p_thread_id;
 
-  if v_members is null then
+  if v_thread.id is null then
     return jsonb_build_object('ok', false, 'error', 'Chat thread not found');
   end if;
 
-  if not exists (select 1 from unnest(v_members) as m where lower(m) = v_my_email) then
+  if not exists (select 1 from unnest(v_thread.members) as m where lower(m) = v_my_email) then
     return jsonb_build_object('ok', false, 'error', 'Forbidden');
   end if;
 
   select coalesce(array_agg(m), '{}')
   into v_remaining
-  from unnest(v_members) as m
+  from unnest(v_thread.members) as m
   where lower(m) <> v_my_email;
 
   if coalesce(array_length(v_remaining, 1), 0) > 0 then
+    if coalesce(v_thread.type, 'dm') = 'group' then
+      select coalesce(nullif(trim(p.display_name), ''), split_part(v_my_email, '@', 1))
+      into v_my_name
+      from public.profiles p
+      where p.id = v_uid or lower(p.email) = v_my_email
+      limit 1;
+      v_my_name := coalesce(nullif(v_my_name, ''), split_part(v_my_email, '@', 1));
+
+      insert into public.chat_messages (thread_id, sender_id, sender_email, sender_name, text, file_data, reactions)
+      values (
+        p_thread_id,
+        v_uid,
+        v_my_email,
+        v_my_name,
+        v_my_name || ' left the group',
+        jsonb_build_object(
+          'isSystemEvent', true,
+          'eventType', 'member_left',
+          'actorEmail', v_my_email,
+          'actorName', v_my_name
+        ),
+        '{}'::jsonb
+      )
+      returning * into v_sys_msg;
+    end if;
+
+    select coalesce(array_agg(a), '{}')
+    into v_rem_admins
+    from unnest(coalesce(v_thread.admin_emails, '{}'::text[])) as a
+    where lower(a) <> v_my_email and lower(a) = any(select lower(x) from unnest(v_remaining) as x);
+
+    if coalesce(v_thread.type, 'dm') = 'group' and coalesce(array_length(v_rem_admins, 1), 0) = 0 then
+      v_promoted_email := lower(v_remaining[1]);
+      v_rem_admins := array[v_promoted_email];
+    end if;
+
     update public.chat_threads
-    set members = v_remaining
+    set members = v_remaining,
+        admin_emails = v_rem_admins
     where id = p_thread_id;
-    return jsonb_build_object('ok', true, 'left_thread_id', p_thread_id);
+
+    return jsonb_build_object(
+      'ok', true,
+      'left_thread_id', p_thread_id,
+      'group_name', v_thread.name,
+      'remaining_members', to_jsonb(v_remaining),
+      'remaining_admins', to_jsonb(v_rem_admins),
+      'system_message', case when v_sys_msg.id is not null then to_jsonb(v_sys_msg) else null end
+    );
   else
     delete from public.chat_messages where thread_id = p_thread_id;
     delete from public.chat_threads where id = p_thread_id;
@@ -214,8 +299,13 @@ declare
   v_clean_email text;
   v_exists boolean;
   v_added text[] := '{}';
+  v_added_names text[] := '{}';
   v_not_found text[] := '{}';
   v_next_members text[];
+  v_uid uuid := auth.uid();
+  v_actor_name text;
+  v_found_name text;
+  v_sys_msg public.chat_messages;
 begin
   if auth.uid() is null or v_my_email = '' then
     return jsonb_build_object('ok', false, 'error', 'Not authenticated');
@@ -232,6 +322,9 @@ begin
 
   if not exists (select 1 from unnest(v_thread.members) as m where lower(m) = v_my_email) then
     return jsonb_build_object('ok', false, 'error', 'Forbidden: you are not a member of this group');
+  end if;
+  if not public.is_group_admin(v_thread.admin_emails, v_thread.members, v_my_email) then
+    return jsonb_build_object('ok', false, 'error', 'Only group admins can add members');
   end if;
 
   v_next_members := coalesce(
@@ -259,6 +352,12 @@ begin
     if v_exists then
       v_next_members := array_append(v_next_members, v_clean_email);
       v_added := array_append(v_added, v_clean_email);
+      select coalesce(nullif(trim(p.display_name), ''), split_part(v_clean_email, '@', 1))
+      into v_found_name
+      from public.profiles p
+      where lower(p.email) = v_clean_email
+      limit 1;
+      v_added_names := array_append(v_added_names, coalesce(nullif(v_found_name, ''), split_part(v_clean_email, '@', 1)));
     else
       v_not_found := array_append(v_not_found, v_clean_email);
     end if;
@@ -272,19 +371,305 @@ begin
     )
     where id = p_thread_id
     returning * into v_thread;
+
+    select coalesce(nullif(trim(p.display_name), ''), split_part(v_my_email, '@', 1))
+    into v_actor_name
+    from public.profiles p
+    where p.id = v_uid or lower(p.email) = v_my_email
+    limit 1;
+    v_actor_name := coalesce(nullif(v_actor_name, ''), split_part(v_my_email, '@', 1));
+
+    insert into public.chat_messages (thread_id, sender_id, sender_email, sender_name, text, file_data, reactions)
+    values (
+      p_thread_id,
+      v_uid,
+      v_my_email,
+      v_actor_name,
+      v_actor_name || ' added ' || array_to_string(v_added_names, ', ') || ' to the group',
+      jsonb_build_object(
+        'isSystemEvent', true,
+        'eventType', 'members_added',
+        'actorEmail', v_my_email,
+        'actorName', v_actor_name,
+        'addedEmails', to_jsonb(v_added)
+      ),
+      '{}'::jsonb
+    )
+    returning * into v_sys_msg;
   end if;
 
   return jsonb_build_object(
     'ok', true,
     'thread', to_jsonb(v_thread),
     'added', to_jsonb(v_added),
-    'not_found', to_jsonb(v_not_found)
+    'not_found', to_jsonb(v_not_found),
+    'system_message', case when v_sys_msg.id is not null then to_jsonb(v_sys_msg) else null end
   );
 end;
 $fn$;
 
 revoke all on function public.add_group_members(uuid, text[]) from public, anon;
 grant execute on function public.add_group_members(uuid, text[]) to authenticated, service_role;
+
+-- 4a2. RPC to update group chat name and/or group profile picture & notify members
+create or replace function public.update_group_info(
+  p_thread_id uuid,
+  p_name text default null,
+  p_avatar_url text default null,
+  p_remove_avatar boolean default false
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, auth
+as $fn$
+declare
+  v_uid uuid := auth.uid();
+  v_my_email text := public.teams_auth_email();
+  v_actor_name text;
+  v_thread public.chat_threads;
+  v_next_name text;
+  v_next_avatar text;
+  v_changes text[] := '{}';
+  v_event_type text := 'group_updated';
+  v_sys_msg public.chat_messages;
+begin
+  if v_uid is null or v_my_email = '' then
+    return jsonb_build_object('ok', false, 'error', 'Not authenticated');
+  end if;
+
+  select * into v_thread from public.chat_threads where id = p_thread_id;
+  if v_thread.id is null then
+    return jsonb_build_object('ok', false, 'error', 'Group chat not found');
+  end if;
+
+  if coalesce(v_thread.type, 'dm') <> 'group' then
+    return jsonb_build_object('ok', false, 'error', 'Only group chats can be updated here');
+  end if;
+
+  if not exists (select 1 from unnest(v_thread.members) as m where lower(m) = v_my_email) then
+    return jsonb_build_object('ok', false, 'error', 'Forbidden: you are not a member of this group');
+  end if;
+  if not public.is_group_admin(v_thread.admin_emails, v_thread.members, v_my_email) then
+    return jsonb_build_object('ok', false, 'error', 'Only group admins can change the group name or photo');
+  end if;
+
+  select coalesce(nullif(trim(p.display_name), ''), split_part(v_my_email, '@', 1))
+  into v_actor_name
+  from public.profiles p
+  where p.id = v_uid or lower(p.email) = v_my_email
+  limit 1;
+  v_actor_name := coalesce(nullif(v_actor_name, ''), split_part(v_my_email, '@', 1));
+
+  v_next_name := v_thread.name;
+  v_next_avatar := coalesce(v_thread.avatar_url, '');
+
+  if p_name is not null then
+    if length(trim(p_name)) = 0 then
+      return jsonb_build_object('ok', false, 'error', 'Group name cannot be empty');
+    end if;
+    if left(trim(p_name), 100) is distinct from v_thread.name then
+      v_next_name := left(trim(p_name), 100);
+      v_changes := array_append(v_changes, 'changed the group name to "' || v_next_name || '"');
+      v_event_type := 'group_renamed';
+    end if;
+  end if;
+
+  if coalesce(p_remove_avatar, false) then
+    if coalesce(v_thread.avatar_url, '') <> '' then
+      v_next_avatar := '';
+      v_changes := array_append(v_changes, 'removed the group photo');
+      if v_event_type = 'group_updated' then v_event_type := 'group_photo_removed'; end if;
+    end if;
+  elsif p_avatar_url is not null and trim(p_avatar_url) <> '' then
+    if length(trim(p_avatar_url)) > 350000 then
+      return jsonb_build_object('ok', false, 'error', 'Group photo exceeds size limit');
+    end if;
+    if not (trim(p_avatar_url) ~* '^https://' or trim(p_avatar_url) ~* '^data:image/(jpeg|png|webp|gif);base64,') then
+      return jsonb_build_object('ok', false, 'error', 'Invalid group photo format (PNG, JPEG, WebP, or GIF only)');
+    end if;
+    if trim(p_avatar_url) is distinct from coalesce(v_thread.avatar_url, '') then
+      v_next_avatar := trim(p_avatar_url);
+      v_changes := array_append(v_changes, 'changed the group photo');
+      if v_event_type = 'group_updated' then v_event_type := 'group_photo_updated'; end if;
+    end if;
+  end if;
+
+  if coalesce(array_length(v_changes, 1), 0) > 0 then
+    update public.chat_threads
+    set name = v_next_name, avatar_url = v_next_avatar
+    where id = p_thread_id
+    returning * into v_thread;
+
+    insert into public.chat_messages (thread_id, sender_id, sender_email, sender_name, text, file_data, reactions)
+    values (
+      p_thread_id,
+      v_uid,
+      v_my_email,
+      v_actor_name,
+      v_actor_name || ' ' || array_to_string(v_changes, ' and '),
+      jsonb_build_object(
+        'isSystemEvent', true,
+        'eventType', v_event_type,
+        'actorEmail', v_my_email,
+        'actorName', v_actor_name
+      ),
+      '{}'::jsonb
+    )
+    returning * into v_sys_msg;
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'thread', to_jsonb(v_thread),
+    'changes', to_jsonb(v_changes),
+    'system_message', case when v_sys_msg.id is not null then to_jsonb(v_sys_msg) else null end
+  );
+end;
+$fn$;
+
+revoke all on function public.update_group_info(uuid, text, text, boolean) from public, anon;
+grant execute on function public.update_group_info(uuid, text, text, boolean) to authenticated, service_role;
+
+-- 4a3. RPCs for Group Admin controls (remove member & promote/demote admin)
+create or replace function public.remove_group_member(p_thread_id uuid, p_target_email text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, auth
+as $fn$
+declare
+  v_uid uuid := auth.uid();
+  v_my_email text := public.teams_auth_email();
+  v_target text := lower(trim(coalesce(p_target_email, '')));
+  v_thread public.chat_threads;
+  v_actor_name text;
+  v_target_name text;
+  v_next_members text[];
+  v_next_admins text[];
+  v_sys_msg public.chat_messages;
+begin
+  if v_uid is null or v_my_email = '' then
+    return jsonb_build_object('ok', false, 'error', 'Not authenticated');
+  end if;
+  if v_target = '' then
+    return jsonb_build_object('ok', false, 'error', 'Missing target member email');
+  end if;
+  if v_target = v_my_email then
+    return jsonb_build_object('ok', false, 'error', 'Use Leave Group to remove yourself');
+  end if;
+  select * into v_thread from public.chat_threads where id = p_thread_id;
+  if v_thread.id is null or coalesce(v_thread.type, 'dm') <> 'group' then
+    return jsonb_build_object('ok', false, 'error', 'Group chat not found');
+  end if;
+  if not public.is_group_admin(v_thread.admin_emails, v_thread.members, v_my_email) then
+    return jsonb_build_object('ok', false, 'error', 'Only group admins can remove members');
+  end if;
+  if not exists (select 1 from unnest(v_thread.members) as m where lower(m) = v_target) then
+    return jsonb_build_object('ok', false, 'error', 'User is not in this group');
+  end if;
+
+  select coalesce(array_agg(lower(m) order by lower(m)), '{}') into v_next_members
+  from unnest(v_thread.members) as m where lower(m) <> v_target;
+  select coalesce(array_agg(lower(a) order by lower(a)), '{}') into v_next_admins
+  from unnest(coalesce(v_thread.admin_emails, '{}'::text[])) as a where lower(a) <> v_target;
+  if coalesce(array_length(v_next_admins, 1), 0) = 0 and coalesce(array_length(v_next_members, 1), 0) > 0 then
+    v_next_admins := array[v_next_members[1]];
+  end if;
+
+  select coalesce(nullif(trim(display_name), ''), split_part(v_my_email, '@', 1)) into v_actor_name
+  from public.profiles where id = v_uid or lower(email) = v_my_email limit 1;
+  select coalesce(nullif(trim(display_name), ''), split_part(v_target, '@', 1)) into v_target_name
+  from public.profiles where lower(email) = v_target limit 1;
+  v_actor_name := coalesce(nullif(v_actor_name, ''), split_part(v_my_email, '@', 1));
+  v_target_name := coalesce(nullif(v_target_name, ''), split_part(v_target, '@', 1));
+
+  update public.chat_threads
+  set members = v_next_members, admin_emails = v_next_admins
+  where id = p_thread_id
+  returning * into v_thread;
+
+  insert into public.chat_messages (thread_id, sender_id, sender_email, sender_name, text, file_data, reactions)
+  values (
+    p_thread_id, v_uid, v_my_email, v_actor_name,
+    v_actor_name || ' removed ' || v_target_name || ' from the group',
+    jsonb_build_object('isSystemEvent', true, 'eventType', 'member_removed', 'actorEmail', v_my_email, 'actorName', v_actor_name, 'removedEmail', v_target),
+    '{}'::jsonb
+  )
+  returning * into v_sys_msg;
+
+  return jsonb_build_object('ok', true, 'thread', to_jsonb(v_thread), 'removed', v_target, 'system_message', to_jsonb(v_sys_msg));
+end;
+$fn$;
+revoke all on function public.remove_group_member(uuid, text) from public, anon;
+grant execute on function public.remove_group_member(uuid, text) to authenticated, service_role;
+
+create or replace function public.set_group_admin(p_thread_id uuid, p_target_email text, p_is_admin boolean)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, auth
+as $fn$
+declare
+  v_uid uuid := auth.uid();
+  v_my_email text := public.teams_auth_email();
+  v_target text := lower(trim(coalesce(p_target_email, '')));
+  v_thread public.chat_threads;
+  v_actor_name text;
+  v_target_name text;
+  v_next_admins text[];
+  v_sys_msg public.chat_messages;
+begin
+  if v_uid is null or v_my_email = '' then
+    return jsonb_build_object('ok', false, 'error', 'Not authenticated');
+  end if;
+  select * into v_thread from public.chat_threads where id = p_thread_id;
+  if v_thread.id is null or coalesce(v_thread.type, 'dm') <> 'group' then
+    return jsonb_build_object('ok', false, 'error', 'Group chat not found');
+  end if;
+  if not public.is_group_admin(v_thread.admin_emails, v_thread.members, v_my_email) then
+    return jsonb_build_object('ok', false, 'error', 'Only group admins can manage admin roles');
+  end if;
+  if not exists (select 1 from unnest(v_thread.members) as m where lower(m) = v_target) then
+    return jsonb_build_object('ok', false, 'error', 'User is not a member of this group');
+  end if;
+
+  if coalesce(p_is_admin, false) then
+    select coalesce(array_agg(distinct lower(x) order by lower(x)), '{}') into v_next_admins
+    from unnest(coalesce(v_thread.admin_emails, '{}'::text[]) || array[v_target]) as x;
+  else
+    select coalesce(array_agg(distinct lower(x) order by lower(x)), '{}') into v_next_admins
+    from unnest(coalesce(v_thread.admin_emails, '{}'::text[])) as x where lower(x) <> v_target;
+    if coalesce(array_length(v_next_admins, 1), 0) = 0 then
+      return jsonb_build_object('ok', false, 'error', 'A group must keep at least one admin');
+    end if;
+  end if;
+
+  select coalesce(nullif(trim(display_name), ''), split_part(v_my_email, '@', 1)) into v_actor_name
+  from public.profiles where id = v_uid or lower(email) = v_my_email limit 1;
+  select coalesce(nullif(trim(display_name), ''), split_part(v_target, '@', 1)) into v_target_name
+  from public.profiles where lower(email) = v_target limit 1;
+  v_actor_name := coalesce(nullif(v_actor_name, ''), split_part(v_my_email, '@', 1));
+  v_target_name := coalesce(nullif(v_target_name, ''), split_part(v_target, '@', 1));
+
+  update public.chat_threads set admin_emails = v_next_admins where id = p_thread_id returning * into v_thread;
+
+  insert into public.chat_messages (thread_id, sender_id, sender_email, sender_name, text, file_data, reactions)
+  values (
+    p_thread_id, v_uid, v_my_email, v_actor_name,
+    v_actor_name || case when coalesce(p_is_admin, false) then ' made ' || v_target_name || ' a group admin' else ' removed admin role from ' || v_target_name end,
+    jsonb_build_object('isSystemEvent', true, 'eventType', 'admin_updated', 'actorEmail', v_my_email, 'actorName', v_actor_name, 'targetEmail', v_target, 'isAdmin', coalesce(p_is_admin, false)),
+    '{}'::jsonb
+  )
+  returning * into v_sys_msg;
+
+  return jsonb_build_object('ok', true, 'thread', to_jsonb(v_thread), 'system_message', to_jsonb(v_sys_msg));
+end;
+$fn$;
+revoke all on function public.set_group_admin(uuid, text, boolean) from public, anon;
+grant execute on function public.set_group_admin(uuid, text, boolean) to authenticated, service_role;
+
+
 
 -- 4b. RPC for live interactive poll voting inside chat bubbles
 create or replace function public.vote_chat_poll(p_message_id uuid, p_option_index int)
@@ -616,6 +1001,7 @@ alter table public.meetings add column if not exists reminder_sent boolean not n
 alter table public.meetings add column if not exists recurrence text not null default 'none';
 alter table public.meetings add column if not exists rsvps jsonb not null default '{}'::jsonb;
 alter table public.meetings add column if not exists timezone text not null default 'UTC';
+alter table public.meetings add column if not exists waiting_room boolean not null default false;
 alter table public.meetings add column if not exists created_at timestamptz not null default now();
 
 create unique index if not exists idx_meetings_room_code
@@ -963,8 +1349,13 @@ begin
       or new.dm_key is distinct from old.dm_key
       or new.type is distinct from old.type
       or new.created_at is distinct from old.created_at
-      or new.members is distinct from old.members then
-      raise exception 'Thread identity and membership must be updated via server API or RPC';
+      or new.members is distinct from old.members
+      or new.name is distinct from old.name
+      or coalesce(new.avatar_url, '') is distinct from coalesce(old.avatar_url, '')
+      or new.created_by is distinct from old.created_by
+      or new.admin_emails is distinct from old.admin_emails
+      or new.pinned_message_ids is distinct from old.pinned_message_ids then
+      raise exception 'Thread identity, name, avatar, pins, admins, and membership must be updated via server API or RPC';
     end if;
   end if;
   return new;
@@ -975,6 +1366,60 @@ drop trigger if exists trg_protect_chat_thread_columns on public.chat_threads;
 create trigger trg_protect_chat_thread_columns
   before update on public.chat_threads
   for each row execute function public.protect_chat_thread_columns();
+
+
+-- 10h. Persistent Serverless Rate Limits (service_role only — survives Vercel cold starts)
+create table if not exists public.api_rate_limits (
+  key text primary key,
+  count int not null default 1,
+  reset_at timestamptz not null default now()
+);
+alter table public.api_rate_limits enable row level security;
+revoke all on table public.api_rate_limits from public, anon, authenticated;
+grant all on table public.api_rate_limits to service_role;
+
+create or replace function public.check_rate_limit(p_key text, p_max int, p_window_sec int)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $fn$
+declare
+  v_now timestamptz := now();
+  v_rec public.api_rate_limits;
+  v_win interval := make_interval(secs => greatest(1, least(86400, coalesce(p_window_sec, 60))));
+begin
+  if coalesce(trim(p_key), '') = '' then
+    return jsonb_build_object('allowed', true, 'count', 0, 'retry_after_sec', 0);
+  end if;
+
+  insert into public.api_rate_limits (key, count, reset_at)
+  values (left(trim(p_key), 240), 1, v_now + v_win)
+  on conflict (key) do update
+  set
+    count = case when public.api_rate_limits.reset_at <= v_now then 1 else public.api_rate_limits.count + 1 end,
+    reset_at = case when public.api_rate_limits.reset_at <= v_now then v_now + v_win else public.api_rate_limits.reset_at end
+  returning * into v_rec;
+
+  -- Opportunistic cleanup of expired buckets (~2% of calls)
+  if random() < 0.02 then
+    delete from public.api_rate_limits where reset_at <= v_now;
+  end if;
+
+  if v_rec.count > greatest(1, coalesce(p_max, 60)) then
+    return jsonb_build_object(
+      'allowed', false,
+      'count', v_rec.count,
+      'retry_after_sec', greatest(1, ceil(extract(epoch from (v_rec.reset_at - v_now)))::int)
+    );
+  end if;
+
+  return jsonb_build_object('allowed', true, 'count', v_rec.count, 'retry_after_sec', 0);
+end;
+$fn$;
+
+revoke all on function public.check_rate_limit(text, int, int) from public, anon, authenticated;
+grant execute on function public.check_rate_limit(text, int, int) to service_role;
 
 -- 11. Force PostgREST to reload schema cache IMMEDIATELY (prevents 404 on /rest/v1/rpc/create_or_get_dm)
 NOTIFY pgrst, 'reload schema';

@@ -8,7 +8,7 @@ if "%APP_URL%"=="" (
 
 echo ==^> Installing Capacitor Android packages...
 call npm install
-call npm install --no-save @capacitor/core@^8.0.0 @capacitor/cli@^8.0.0 @capacitor/android@^8.0.0 @capacitor/app@^8.0.0
+call npm install --no-save @capacitor/core@^9.0.0 @capacitor/cli@^9.0.0 @capacitor/android@^9.0.0 @capacitor/app@^9.0.0
 
 echo ==^> Configuring Capacitor for %APP_URL%...
 node android-apk\patch-android-webrtc.mjs "%APP_URL%"

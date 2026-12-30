@@ -5,6 +5,37 @@ function cleanEnv(val) {
   return String(val || '').trim().replace(/^['"]|['"]$/g, '');
 }
 
+
+const _memRlBuckets = new Map();
+async function checkRateLimit(supabaseClient, key, maxHits, windowSec) {
+  const cleanKey = String(key || '').slice(0, 220);
+  if (!cleanKey) return { allowed: true, retryAfterSec: 0 };
+  if (supabaseClient) {
+    try {
+      const { data, error } = await supabaseClient.rpc('check_rate_limit', {
+        p_key: cleanKey,
+        p_max: maxHits,
+        p_window_sec: windowSec,
+      });
+      if (!error && data && typeof data.allowed === 'boolean') {
+        return { allowed: data.allowed, retryAfterSec: Number(data.retry_after_sec || 0) };
+      }
+    } catch {}
+  }
+  const now = Date.now();
+  if (_memRlBuckets.size > 4000) _memRlBuckets.clear();
+  const rec = _memRlBuckets.get(cleanKey);
+  if (!rec || rec.resetAt <= now) {
+    _memRlBuckets.set(cleanKey, { count: 1, resetAt: now + windowSec * 1000 });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  rec.count += 1;
+  if (rec.count > maxHits) {
+    return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((rec.resetAt - now) / 1000)) };
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
 function getServerSupabaseKey() {
   return cleanEnv(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY);
 }
@@ -92,6 +123,8 @@ export default async function handler(req, res) {
       if (rooms?.[0]?.metadata) roomMeta = JSON.parse(rooms[0].metadata);
     } catch {}
 
+    const haRl = await checkRateLimit(supabase, `ha:${user.id}`, 60, 60);
+    if (!haRl.allowed) return res.status(429).json({ error: `Host actions throttled. Try again in ${haRl.retryAfterSec}s.` });
     const myEmail = (user.email || '').toLowerCase();
     const isPrimaryHost =
       (meetingRow.host_id && meetingRow.host_id === user.id) ||
@@ -110,7 +143,16 @@ export default async function handler(req, res) {
 
     async function updateMetaField(patch) {
       const next = { ...roomMeta, ...patch, hostId: meetingRow.host_id || user.id };
-      await roomService.updateRoomMetadata(room, JSON.stringify(next));
+      const encoded = JSON.stringify(next);
+      try {
+        await roomService.updateRoomMetadata(room, encoded);
+      } catch (metaErr) {
+        if (typeof roomService.createRoom === 'function') {
+          await roomService.createRoom({ name: room, metadata: encoded });
+        } else {
+          throw metaErr;
+        }
+      }
       roomMeta = next;
       return next;
     }
@@ -215,8 +257,35 @@ export default async function handler(req, res) {
     }
 
     if (action === 'waiting_room') {
-      const meta = await updateMetaField({ waitingRoom: Boolean(enabled) });
+      const nextEnabled = Boolean(enabled);
+      const meta = await updateMetaField({ waitingRoom: nextEnabled });
+      await supabase.from('meetings').update({ waiting_room: nextEnabled }).eq('room_code', baseRoomCode).then(() => {}).catch(() => {});
+      if (room !== baseRoomCode) {
+        await supabase.from('meetings').update({ waiting_room: nextEnabled }).eq('room_code', room).then(() => {}).catch(() => {});
+      }
       return res.status(200).json({ ok: true, action: 'waiting_room', enabled: Boolean(meta.waitingRoom) });
+    }
+
+
+    if (action === 'admit_all') {
+      const plist = await roomService.listParticipants(room);
+      const deniedList = Array.isArray(roomMeta.screenShareDenied) ? roomMeta.screenShareDenied : [];
+      const admittedIds = [];
+      for (const target of plist || []) {
+        let meta = {};
+        try { if (target.metadata) meta = JSON.parse(target.metadata); } catch {}
+        if (!meta.waiting || meta.admitted) continue;
+        const canShare = !deniedList.includes(String(target.identity));
+        const allowedSources = canShare
+          ? [TrackSource.CAMERA, TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO]
+          : [TrackSource.CAMERA, TrackSource.MICROPHONE];
+        await roomService.updateParticipant(room, String(target.identity), {
+          metadata: JSON.stringify({ ...meta, waiting: false, admitted: true }),
+          permission: { canPublish: true, canSubscribe: true, canPublishData: true, canPublishSources: allowedSources },
+        });
+        admittedIds.push(String(target.identity));
+      }
+      return res.status(200).json({ ok: true, action: 'admit_all', admitted: admittedIds });
     }
 
     if (action === 'admit_user') {

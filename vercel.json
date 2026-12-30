@@ -90,7 +90,7 @@
       "destination": "/api/$1"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!api/|assets/|\\.well-known/|favicon\\.ico|favicon\\.png|omn1-logo\\.png|manifest\\.json|sw\\.js|icon-|apple-touch-icon\\.png).*)",
       "destination": "/index.html"
     }
   ]

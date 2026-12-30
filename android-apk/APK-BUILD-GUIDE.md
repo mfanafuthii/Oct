@@ -29,7 +29,7 @@ This repo includes `.github/workflows/build-android-apk.yml`, which compiles a n
 
 ## Option 3: 1-Command Local Build (Windows / macOS / Linux)
 
-If you have **Node.js 20+**, **JDK 21**, and **Android Studio / Android SDK** installed locally:
+If you have **Node.js 24+** (required for Capacitor 9), **JDK 21**, and **Android Studio 2026.1.4+ / Android SDK (compileSdk 37, minSdk 26)** installed locally:
 
 - **Windows:**
   ```bat
@@ -42,3 +42,10 @@ If you have **Node.js 20+**, **JDK 21**, and **Android Studio / Android SDK** in
   ```
 
 This outputs **`OMN1-Teams-Android-v6.6.1.apk`** in the project root folder, ready to copy onto your phone.
+
+---
+
+## Note on `public/.well-known/assetlinks.json` & Cron Reminders
+
+- Replace `REPLACE_WITH_YOUR_APK_SIGNING_KEY_SHA256_FINGERPRINT` in `public/.well-known/assetlinks.json` with your real APK signing certificate SHA-256 fingerprint before publishing to Play / TWA.
+- On **Vercel Hobby**, `vercel.json` runs `/api/send-reminders` once daily (`0 6 * * *`), so set `REMINDER_WINDOW_MINUTES=1440` for daily email digests (or call `/api/send-reminders` every 10 minutes with `Authorization: Bearer <CRON_SECRET>` from an external scheduler or Vercel Pro/Schedules for 30-min reminders).

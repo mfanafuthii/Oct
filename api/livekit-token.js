@@ -44,7 +44,38 @@ function createServerSupabase(supabaseUrl, serverKey, userBearerToken = null) {
 }
 
 
-const _pinFailBuckets = new Map(); // key -> { count, resetAt }
+
+const _memRlBuckets = new Map();
+async function checkRateLimit(supabaseClient, key, maxHits, windowSec) {
+  const cleanKey = String(key || '').slice(0, 220);
+  if (!cleanKey) return { allowed: true, retryAfterSec: 0 };
+  if (supabaseClient) {
+    try {
+      const { data, error } = await supabaseClient.rpc('check_rate_limit', {
+        p_key: cleanKey,
+        p_max: maxHits,
+        p_window_sec: windowSec,
+      });
+      if (!error && data && typeof data.allowed === 'boolean') {
+        return { allowed: data.allowed, retryAfterSec: Number(data.retry_after_sec || 0) };
+      }
+    } catch {}
+  }
+  const now = Date.now();
+  if (_memRlBuckets.size > 4000) _memRlBuckets.clear();
+  const rec = _memRlBuckets.get(cleanKey);
+  if (!rec || rec.resetAt <= now) {
+    _memRlBuckets.set(cleanKey, { count: 1, resetAt: now + windowSec * 1000 });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  rec.count += 1;
+  if (rec.count > maxHits) {
+    return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((rec.resetAt - now) / 1000)) };
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+const _pinFailBuckets = new Map(); // fallback key -> { count, resetAt }
 function checkPinThrottle(key) {
   const now = Date.now();
   const rec = _pinFailBuckets.get(key);
@@ -134,6 +165,11 @@ export default async function handler(req, res) {
     let participantIdentity = '';
 
     if (isGuest) {
+      const guestIp = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim() || 'unknown';
+      const gRl = await checkRateLimit(supabase, `lk-guest:${guestIp}:${room}`, 20, 300);
+      if (!gRl.allowed) {
+        return res.status(429).json({ error: `Too many guest join attempts. Try again in ${gRl.retryAfterSec}s.` });
+      }
       const rawGuestName = (body.participant || body.name || query.participant || query.name || 'Guest').toString().replace(/\((host|co-host|verified)\)/gi, '').replace(/[\r\n\t<>]/g, ' ').trim();
       participantIdentity = `guest-${crypto.randomUUID()}`;
       participantName = `${(rawGuestName || 'Guest').slice(0, 50)} (Guest)`;
@@ -157,14 +193,14 @@ export default async function handler(req, res) {
     const baseRoomCode = brMatch ? room.slice(0, brMatch.index) : room;
     let { data: meetingRow } = await supabase
       .from('meetings')
-      .select('id, room_code, pin_hash, host_id, host_email')
+      .select('id, room_code, pin_hash, host_id, host_email, waiting_room')
       .eq('room_code', room)
       .maybeSingle();
 
     if (!meetingRow && baseRoomCode !== room) {
       const { data: parentRow } = await supabase
         .from('meetings')
-        .select('id, room_code, pin_hash, host_id, host_email')
+        .select('id, room_code, pin_hash, host_id, host_email, waiting_room')
         .eq('room_code', baseRoomCode)
         .maybeSingle();
       if (parentRow) meetingRow = parentRow;
@@ -182,11 +218,21 @@ export default async function handler(req, res) {
           host_id: verifiedUser.id,
           host_email: (verifiedUser.email || '').toLowerCase(),
           invitees: [],
+          waiting_room: Boolean(body.waitingRoom),
           reminder_sent: true,
         })
-        .select('id, room_code, pin_hash, host_id, host_email')
+        .select('id, room_code, pin_hash, host_id, host_email, waiting_room')
         .maybeSingle();
-      if (claimed) meetingRow = claimed;
+      if (claimed) {
+        meetingRow = claimed;
+      } else {
+        const { data: winner } = await supabase
+          .from('meetings')
+          .select('id, room_code, pin_hash, host_id, host_email, waiting_room')
+          .eq('room_code', room)
+          .maybeSingle();
+        if (winner) meetingRow = winner;
+      }
     }
 
     const isHost = Boolean(
@@ -215,6 +261,13 @@ export default async function handler(req, res) {
       if (!safePinMatch(providedPin, meetingRow.pin_hash, meetingRow.room_code || baseRoomCode)) {
         if (providedPin) {
           recordPinFailure(throttleKey);
+          const dbPinRl = await checkRateLimit(supabase, `pin-fail:${throttleKey}`, 5, 600);
+          if (!dbPinRl.allowed) {
+            return res.status(429).json({
+              error: `Too many incorrect PIN attempts. Try again in ${dbPinRl.retryAfterSec}s.`,
+              pinRequired: true,
+            });
+          }
           await new Promise((r) => setTimeout(r, 350));
         }
         return res.status(403).json({
@@ -227,6 +280,7 @@ export default async function handler(req, res) {
 
     // 2. Check LiveKit Room Metadata for Room Lock, Waiting Room, Co-Hosts & Chat Lock
     let inWaitingRoom = false;
+    let waitingRoomEnabled = Boolean(meetingRow?.waiting_room);
     let coHosts = [];
     let chatLocked = false;
     let screenShareDenied = [];
@@ -235,17 +289,29 @@ export default async function handler(req, res) {
       const roomService = new RoomServiceClient(httpUrl, livekitApiKey, livekitApiSecret);
       const activeRooms = await roomService.listRooms([room]);
       const lkRoom = activeRooms?.[0];
+      let meta = {};
       if (lkRoom?.metadata) {
-        const meta = JSON.parse(lkRoom.metadata);
+        meta = JSON.parse(lkRoom.metadata);
         coHosts = Array.isArray(meta.coHosts) ? meta.coHosts : [];
         chatLocked = Boolean(meta.chatLocked);
         screenShareDenied = Array.isArray(meta.screenShareDenied) ? meta.screenShareDenied : [];
         if (meta.locked && !isHost && !coHosts.includes(participantIdentity)) {
           return res.status(403).json({ error: 'This meeting room is locked by the host.' });
         }
-        if (meta.waitingRoom && !isHost && !coHosts.includes(participantIdentity)) {
-          inWaitingRoom = true;
+      }
+      waitingRoomEnabled = typeof meta.waitingRoom === 'boolean'
+        ? meta.waitingRoom
+        : Boolean(meetingRow?.waiting_room);
+      if (isHost && waitingRoomEnabled && typeof meta.waitingRoom !== 'boolean') {
+        const nextMeta = JSON.stringify({ ...meta, waitingRoom: true, hostId: meetingRow?.host_id || verifiedUser?.id || '' });
+        if (lkRoom) {
+          await roomService.updateRoomMetadata(room, nextMeta).catch(() => {});
+        } else if (typeof roomService.createRoom === 'function') {
+          await roomService.createRoom({ name: room, metadata: nextMeta }).catch(() => {});
         }
+      }
+      if (waitingRoomEnabled && !isHost && !coHosts.includes(participantIdentity)) {
+        inWaitingRoom = true;
       }
     } catch (roomCheckErr) {
       console.error('livekit-token listRooms error:', roomCheckErr?.message);
@@ -285,6 +351,7 @@ export default async function handler(req, res) {
       chatLocked,
       screenShareDenied,
       waiting: inWaitingRoom,
+      waitingRoomEnabled,
     });
   } catch (err) {
     console.error('livekit-token error:', err);

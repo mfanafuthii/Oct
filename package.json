@@ -5,10 +5,15 @@
   "type": "module",
   "scripts": {
     "apk:patch": "node android-apk/patch-android-webrtc.mjs",
-    "minify:esbuild": "npx --yes esbuild public/assets/app.min.js --minify --legal-comments=none --outfile=public/assets/app.min.js --allow-overwrite"
+    "minify:esbuild": "npx --yes esbuild public/assets/app.min.js --minify --legal-comments=none --outfile=public/assets/app.min.js --allow-overwrite",
+    "check": "node scripts/verify.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.95.0",
-    "livekit-server-sdk": "^2.20.1"
+    "@supabase/supabase-js": "^2.121.0",
+    "livekit-server-sdk": "^2.21.0",
+    "web-push": "^4.0.0"
+  },
+  "engines": {
+    "node": ">=24.0.0"
   }
 }

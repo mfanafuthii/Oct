@@ -42,32 +42,88 @@ function createServerSupabase(supabaseUrl, serverKey, userBearerToken = null) {
   return createClient(supabaseUrl, serverKey, opts);
 }
 
-async function callGeminiWithFallback(apiKey, payloadBody) {
+
+const _memRlBuckets = new Map();
+async function checkRateLimit(supabaseClient, key, maxHits, windowSec) {
+  const cleanKey = String(key || '').slice(0, 220);
+  if (!cleanKey) return { allowed: true, retryAfterSec: 0 };
+  if (supabaseClient) {
+    try {
+      const { data, error } = await supabaseClient.rpc('check_rate_limit', {
+        p_key: cleanKey,
+        p_max: maxHits,
+        p_window_sec: windowSec,
+      });
+      if (!error && data && typeof data.allowed === 'boolean') {
+        return { allowed: data.allowed, retryAfterSec: Number(data.retry_after_sec || 0) };
+      }
+    } catch {}
+  }
+  const now = Date.now();
+  if (_memRlBuckets.size > 4000) _memRlBuckets.clear();
+  const rec = _memRlBuckets.get(cleanKey);
+  if (!rec || rec.resetAt <= now) {
+    _memRlBuckets.set(cleanKey, { count: 1, resetAt: now + windowSec * 1000 });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  rec.count += 1;
+  if (rec.count > maxHits) {
+    return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((rec.resetAt - now) / 1000)) };
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function extractGeminiText(data) {
+  const parts = data?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts)) return '';
+  return parts
+    .filter((p) => !p?.thought && typeof p?.text === 'string')
+    .map((p) => p.text)
+    .join('')
+    .trim();
+}
+
+async function callGeminiWithFallback(apiKey, payloadBody, thinkingLevel = 'minimal') {
   const models = [
     cleanEnv(process.env.GEMINI_MODEL),
-    'gemini-2.5-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-3.8-flash',
     'gemini-2.5-flash-lite',
-    'gemini-2.0-flash',
   ].filter(Boolean);
 
   let lastStatus = 500;
   let lastData = null;
 
   for (const model of [...new Set(models)]) {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+    const bodyCopy = JSON.parse(JSON.stringify(payloadBody));
+    const genCfg = { ...(bodyCopy.generationConfig || {}) };
+    if (/^gemini-[34]/i.test(model)) {
+      // Gemini 3.x/4.x ignore temperature/topP/topK, reject penalties, and use thinkingLevel string enum
+      delete genCfg.temperature;
+      delete genCfg.topP;
+      delete genCfg.topK;
+      delete genCfg.frequencyPenalty;
+      delete genCfg.presencePenalty;
+      genCfg.thinkingConfig = { thinkingLevel };
+    } else {
+      delete genCfg.thinkingConfig;
+    }
+    bodyCopy.generationConfig = genCfg;
+
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'x-goog-api-key': apiKey,
       },
-      body: JSON.stringify(payloadBody),
+      body: JSON.stringify(bodyCopy),
     });
     const data = await res.json().catch(() => ({}));
-    if (res.ok) return { ok: true, status: 200, data };
+    if (res.ok) return { ok: true, status: 200, data, model };
     lastStatus = res.status;
     lastData = data;
-    if (res.status !== 404 && res.status !== 400) break;
+    if (res.status !== 404 && res.status !== 400 && res.status !== 503 && res.status !== 429) break;
   }
 
   return { ok: false, status: lastStatus, data: lastData };
@@ -99,6 +155,10 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: 'Invalid or expired session token' });
   }
 
+  const rl = await checkRateLimit(supabase, `ai:${user.id}`, 30, 60);
+  if (!rl.allowed) {
+    return res.status(429).json({ error: `AI rate limit reached. Try again in ${rl.retryAfterSec}s.` });
+  }
   const apiKey = cleanEnv(process.env.GEMINI_API_KEY);
   if (!apiKey) {
     return res.status(500).json({
@@ -142,7 +202,7 @@ export default async function handler(req, res) {
           error: result.data?.error?.message || 'Gemini transcription failed',
         });
       }
-      const text = result.data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+      const text = extractGeminiText(result.data);
       return res.status(200).json({ text });
     }
 
@@ -162,15 +222,15 @@ export default async function handler(req, res) {
             ],
           },
         ],
-        generationConfig: { temperature: 0.3, maxOutputTokens: 600 },
-      });
+        generationConfig: { temperature: 0.3, maxOutputTokens: 700 },
+      }, 'low');
 
       if (!result.ok) {
         return res.status(result.status).json({
           error: result.data?.error?.message || 'Gemini summary failed',
         });
       }
-      const summary = result.data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+      const summary = extractGeminiText(result.data);
       return res.status(200).json({ summary });
     }
 
@@ -201,7 +261,7 @@ export default async function handler(req, res) {
           error: result.data?.error?.message || 'Gemini chat assistant failed',
         });
       }
-      const answer = result.data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || 'No response from Gemini.';
+      const answer = extractGeminiText(result.data) || 'No response from Gemini.';
       return res.status(200).json({ answer });
     }
 
@@ -227,7 +287,7 @@ export default async function handler(req, res) {
       if (!result.ok) {
         return res.status(result.status).json({ error: result.data?.error?.message || 'Translation failed' });
       }
-      const translated = result.data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || cleanText;
+      const translated = extractGeminiText(result.data) || cleanText;
       return res.status(200).json({ translated });
     }
 
