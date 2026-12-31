@@ -162,6 +162,7 @@ export default async function handler(req, res) {
       supabase.from('push_subscriptions').delete().eq('user_id', user.id),
       supabase.from('scheduled_messages').delete().eq('sender_id', user.id),
       supabase.from('meetings').delete().eq('host_id', user.id),
+      ...(myEmail ? [supabase.from('meetings').delete().is('host_id', null).eq('host_email', myEmail)] : []),
       supabase.from('profiles').delete().eq('id', user.id),
     ]);
 

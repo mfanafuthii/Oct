@@ -70,6 +70,7 @@ export default async function handler(req, res) {
 
   const supabaseUrl = cleanEnv(process.env.SUPABASE_URL);
   const serviceKey = getServerSupabaseKey();
+  if (serviceKey && isPublishableOrAnonKey(serviceKey)) return res.status(500).json({ error: 'Server key misconfigured in Vercel: use SUPABASE_SECRET_KEY (sb_secret_...) or service_role key, not a publishable/anon key.' });
   const resendKey = cleanEnv(process.env.RESEND_API_KEY);
   const fromEmail = cleanEnv(process.env.REMINDER_FROM_EMAIL) || 'reminders@company.com';
   const vercelUrl = cleanEnv(process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL);
@@ -103,14 +104,33 @@ export default async function handler(req, res) {
         if (m.reminder_sent) return null;
         return base.getTime() >= now && base.getTime() <= windowEnd ? base : null;
       }
-      const probe = new Date(base);
-      let guard = 0;
-      while (probe.getTime() < now && guard < 400) {
-        if (rec === 'daily') probe.setUTCDate(probe.getUTCDate() + 1);
-        else if (rec === 'weekly') probe.setUTCDate(probe.getUTCDate() + 7);
-        else if (rec === 'monthly') probe.setUTCMonth(probe.getUTCMonth() + 1);
-        else return null;
-        guard++;
+      let probe = new Date(base);
+      if (probe.getTime() < now) {
+        if (rec === 'daily') {
+          const steps = Math.ceil((now - probe.getTime()) / 86400000);
+          probe = new Date(probe.getTime() + steps * 86400000);
+        } else if (rec === 'weekly') {
+          const steps = Math.ceil((now - probe.getTime()) / (7 * 86400000));
+          probe = new Date(probe.getTime() + steps * 7 * 86400000);
+        } else if (rec === 'monthly') {
+          const anchorDay = base.getUTCDate();
+          const baseYr = base.getUTCFullYear();
+          const baseMo = base.getUTCMonth();
+          let mOffset = Math.max(0, (new Date(now).getUTCFullYear() - baseYr) * 12 + (new Date(now).getUTCMonth() - baseMo));
+          let guard = 0;
+          while (guard < 24) {
+            const totalMo = baseMo + mOffset;
+            const y = baseYr + Math.floor(totalMo / 12);
+            const mo = ((totalMo % 12) + 12) % 12;
+            const maxDay = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+            probe = new Date(Date.UTC(y, mo, Math.min(anchorDay, maxDay), base.getUTCHours(), base.getUTCMinutes(), base.getUTCSeconds(), base.getUTCMilliseconds()));
+            if (probe.getTime() >= now) break;
+            mOffset++;
+            guard++;
+          }
+        } else {
+          return null;
+        }
       }
       if (probe.getTime() < now || probe.getTime() > windowEnd) return null;
       const occKey = probe.toISOString().slice(0, 10);

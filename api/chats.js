@@ -206,6 +206,14 @@ export default async function handler(req, res) {
     const action = String(req.query.action || body.action || '').trim();
     const myEmail = (user.email || '').toLowerCase();
     const myName = user.user_metadata?.full_name || myEmail.split('@')[0];
+    const formatDbErr = (err) => {
+      if (!err) return 'Database error';
+      const msg = String(err.message || err);
+      if (err.code === '42501' || /permission denied/i.test(msg)) {
+        return `Permission denied for table (${msg}). Run omn1-supabase-setup-v6.6.1-v19.sql in Supabase SQL Editor and confirm Vercel uses your SUPABASE_SECRET_KEY (sb_secret_...) or service_role key.`;
+      }
+      return msg;
+    };
 
     function isGroupAdmin(thread, email) {
       const em = String(email || '').trim().toLowerCase();
@@ -610,7 +618,7 @@ export default async function handler(req, res) {
 
         if (updErr) {
           if (updErr.code === '42703' || /avatar_url/i.test(updErr.message || '')) {
-            return res.status(500).json({ error: 'Run omn1-supabase-setup-v6.6.1-v17.sql in Supabase first to add group avatar support.' });
+            return res.status(500).json({ error: 'Run omn1-supabase-setup-v6.6.1-v19.sql in Supabase first to add group avatar support.' });
           }
           try {
             const { data: rpcRes, error: rpcErr } = await userSupabase.rpc('update_group_info', {
@@ -818,12 +826,26 @@ export default async function handler(req, res) {
     }
 
     if (action === 'list_profiles') {
+      const { data: myThreads, error: thrErr } = await db
+        .from('chat_threads')
+        .select('members')
+        .contains('members', [myEmail])
+        .limit(200);
+      if (thrErr) return res.status(500).json({ error: thrErr.message });
+      const allowedEmails = Array.from(new Set(
+        (myThreads || [])
+          .flatMap((t) => Array.isArray(t.members) ? t.members : [])
+          .map((e) => String(e || '').trim().toLowerCase())
+          .filter((e) => e && e.includes('@') && e !== myEmail)
+      ));
+      if (!allowedEmails.length) return res.status(200).json({ profiles: [] });
       const { data, error } = await db
         .from('profiles')
         .select('email, display_name, avatar_url')
+        .in('email', allowedEmails.slice(0, 200))
         .order('display_name', { ascending: true })
-        .limit(100);
-      if (error) return res.status(500).json({ error: error.message });
+        .limit(200);
+      if (error) return res.status(500).json({ error: formatDbErr(error) });
       return res.status(200).json({ profiles: (data || []).filter((p) => p.email && p.email.toLowerCase() !== myEmail) });
     }
 
@@ -837,7 +859,7 @@ export default async function handler(req, res) {
         .order('created_at', { ascending: false })
         .range(offset, offset + limit);
 
-      if (error) return res.status(500).json({ error: error.message });
+      if (error) return res.status(500).json({ error: formatDbErr(error) });
       const rows = data || [];
       return res.status(200).json({ threads: rows.slice(0, limit), hasMore: rows.length > limit });
     }
@@ -862,7 +884,7 @@ export default async function handler(req, res) {
         .order('created_at', { ascending: false })
         .limit(limit + 1);
 
-      if (error) return res.status(500).json({ error: error.message });
+      if (error) return res.status(500).json({ error: formatDbErr(error) });
       const rows = data || [];
       const hasMore = rows.length > limit;
       return res.status(200).json({ messages: rows.slice(0, limit).reverse(), hasMore });
@@ -975,7 +997,7 @@ export default async function handler(req, res) {
           .single());
       }
 
-      if (error) return res.status(500).json({ error: error.message });
+      if (error) return res.status(500).json({ error: formatDbErr(error) });
       return res.status(201).json({ message: data });
     }
 
@@ -1641,7 +1663,7 @@ export default async function handler(req, res) {
         if (prefErr.code === '42P01' || prefErr.code === 'PGRST205') {
           return res.status(200).json({ ok: true, available: false });
         }
-        return res.status(500).json({ error: prefErr.message });
+        return res.status(500).json({ error: formatDbErr(prefErr) });
       }
       return res.status(200).json({ ok: true, available: true, thread_id: threadId, muted_until: patch.muted_until, archived: patch.archived });
     }
@@ -1656,13 +1678,13 @@ export default async function handler(req, res) {
         const { error: blkErr } = await db.from('user_blocks').upsert({ user_id: user.id, user_email: myEmail, blocked_email: targetEmail }, { onConflict: 'user_id,blocked_email' });
         if (blkErr) {
           if (blkErr.code === '42P01' || blkErr.code === 'PGRST205') return res.status(200).json({ ok: true, available: false });
-          return res.status(500).json({ error: blkErr.message });
+          return res.status(500).json({ error: formatDbErr(blkErr) });
         }
       } else {
         const { error: delErr } = await db.from('user_blocks').delete().eq('user_id', user.id).eq('blocked_email', targetEmail);
         if (delErr) {
           if (delErr.code === '42P01' || delErr.code === 'PGRST205') return res.status(200).json({ ok: true, available: false });
-          return res.status(500).json({ error: delErr.message });
+          return res.status(500).json({ error: formatDbErr(delErr) });
         }
       }
       return res.status(200).json({ ok: true, available: true, target_email: targetEmail, blocked });

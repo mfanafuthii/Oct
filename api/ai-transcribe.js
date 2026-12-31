@@ -142,6 +142,9 @@ export default async function handler(req, res) {
   if (!supabaseUrl || !serviceKey) {
     return res.status(500).json({ error: 'Missing Supabase env vars' });
   }
+  if (isPublishableOrAnonKey(serviceKey)) {
+    return res.status(500).json({ error: 'Server key misconfigured in Vercel: use SUPABASE_SECRET_KEY (sb_secret_...) or service_role key, not a publishable/anon key.' });
+  }
 
   const authHeader = String(req.headers.authorization || req.headers.Authorization || '').trim();
   const token = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : null;

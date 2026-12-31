@@ -63,6 +63,18 @@ function createServerSupabase(supabaseUrl, serverKey, userBearerToken = null) {
   return createClient(supabaseUrl, serverKey, opts);
 }
 
+function isPublishableOrAnonKey(key) {
+  if (!key) return false;
+  if (key.startsWith('sb_publishable_')) return true;
+  if (key.startsWith('eyJ')) {
+    try {
+      const payload = JSON.parse(Buffer.from(key.split('.')[1], 'base64url').toString('utf8'));
+      return payload?.role === 'anon';
+    } catch {}
+  }
+  return false;
+}
+
 export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Cache-Control', 'no-store');
@@ -77,6 +89,7 @@ export default async function handler(req, res) {
     const livekitApiSecret = cleanEnv(process.env.LIVEKIT_API_SECRET);
 
     if (!supabaseUrl || !supabaseServiceKey) return res.status(500).json({ error: 'Missing Supabase env vars' });
+    if (isPublishableOrAnonKey(supabaseServiceKey)) return res.status(500).json({ error: 'Server key misconfigured in Vercel: use SUPABASE_SECRET_KEY (sb_secret_...) or service_role key, not a publishable/anon key.' });
     if (!livekitUrl || !livekitApiKey || !livekitApiSecret) return res.status(500).json({ error: 'Missing LiveKit env vars' });
 
     const authHeader = req.headers.authorization || req.headers.Authorization || '';

@@ -115,8 +115,21 @@ export default async function handler(req, res) {
   const supabaseUrl = cleanEnv(process.env.SUPABASE_URL);
   const serviceKey = getServerSupabaseKey();
   if (!supabaseUrl || !serviceKey) {
-    return res.status(500).json({ error: 'Missing Supabase env vars' });
+    return res.status(500).json({ error: 'Missing Supabase env vars (SUPABASE_URL and SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY).' });
   }
+  if (isPublishableOrAnonKey(serviceKey)) {
+    return res.status(500).json({
+      error: 'Server key misconfigured in Vercel: SUPABASE_SECRET_KEY / SUPABASE_SERVICE_ROLE_KEY is set to a publishable/anon key instead of your Supabase secret (sb_secret_...) or service_role key.',
+    });
+  }
+  const formatDbErr = (err) => {
+    if (!err) return 'Database error';
+    const msg = String(err.message || err);
+    if (err.code === '42501' || /permission denied/i.test(msg)) {
+      return `Permission denied for table (${msg}). Run omn1-supabase-setup-v6.6.1-v19.sql in Supabase SQL Editor and confirm Vercel uses your SUPABASE_SECRET_KEY (sb_secret_...) or service_role key.`;
+    }
+    return msg;
+  };
 
   const authHeader = req.headers.authorization || req.headers.Authorization || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
@@ -175,8 +188,8 @@ export default async function handler(req, res) {
       if ((ownedRes.error && /duration_min|column|schema/i.test(ownedRes.error.message || '')) || (invRes.error && /duration_min|column|schema/i.test(invRes.error.message || ''))) {
         [ownedRes, invRes] = await runList(colsBase);
       }
-      if (ownedRes.error) return res.status(500).json({ error: ownedRes.error.message });
-      if (invRes.error) return res.status(500).json({ error: invRes.error.message });
+      if (ownedRes.error) return res.status(500).json({ error: formatDbErr(ownedRes.error) });
+      if (invRes.error) return res.status(500).json({ error: formatDbErr(invRes.error) });
       const byId = new Map();
       for (const m of [...(ownedRes.data || []), ...(invRes.data || [])]) {
         if (m?.id) byId.set(m.id, m);
@@ -192,7 +205,8 @@ export default async function handler(req, res) {
       if (!title || !cleanRoom || !start_time || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(cleanRoom)) {
         return res.status(400).json({ error: 'Missing or invalid title, room_code, or start_time' });
       }
-      const { data: dupRoom } = await supabase.from('meetings').select('id').eq('room_code', cleanRoom).maybeSingle();
+      const { data: dupRoom, error: dupErr } = await supabase.from('meetings').select('id').eq('room_code', cleanRoom).maybeSingle();
+      if (dupErr) return res.status(500).json({ error: formatDbErr(dupErr) });
       if (dupRoom) {
         return res.status(409).json({ error: 'A meeting with that room code already exists' });
       }
@@ -243,7 +257,7 @@ export default async function handler(req, res) {
         if (data) data.duration_min = parsedDur;
       }
 
-      if (error) return res.status(500).json({ error: error.message });
+      if (error) return res.status(500).json({ error: formatDbErr(error) });
       return res.status(201).json({ meeting: data });
     }
 
@@ -306,7 +320,7 @@ export default async function handler(req, res) {
           .single());
         if (updated && savedDur) updated.duration_min = savedDur;
       }
-      if (updErr) return res.status(500).json({ error: updErr.message });
+      if (updErr) return res.status(500).json({ error: formatDbErr(updErr) });
       return res.status(200).json({ ok: true, meeting: updated });
     }
 
@@ -325,7 +339,7 @@ export default async function handler(req, res) {
       if (!isOwner) return res.status(403).json({ error: 'Only the meeting host can cancel this meeting' });
 
       const { error: delErr } = await supabase.from('meetings').delete().eq('id', meeting_id);
-      if (delErr) return res.status(500).json({ error: delErr.message });
+      if (delErr) return res.status(500).json({ error: formatDbErr(delErr) });
       return res.status(200).json({ ok: true, deleted_id: meeting_id, title: existing.title, invitees: existing.invitees || [] });
     }
 
@@ -356,7 +370,7 @@ export default async function handler(req, res) {
         .eq('id', meeting_id)
         .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, waiting_room, reminder_sent, created_at')
         .single();
-      if (updErr) return res.status(500).json({ error: updErr.message });
+      if (updErr) return res.status(500).json({ error: formatDbErr(updErr) });
       return res.status(200).json({ ok: true, meeting: updated });
     }
 
@@ -396,7 +410,7 @@ export default async function handler(req, res) {
           .from('meetings')
           .update({ pin_hash: pinHash })
           .eq('id', existing.id);
-        if (updErr) return res.status(500).json({ error: updErr.message });
+        if (updErr) return res.status(500).json({ error: formatDbErr(updErr) });
       } else if (pinHash) {
         const { error: insErr } = await supabase
           .from('meetings')
@@ -411,7 +425,7 @@ export default async function handler(req, res) {
             pin_hash: pinHash,
             reminder_sent: true,
           });
-        if (insErr) return res.status(500).json({ error: insErr.message });
+        if (insErr) return res.status(500).json({ error: formatDbErr(insErr) });
       }
       return res.status(200).json({ ok: true, pinEnabled: Boolean(pinHash) });
     }
@@ -436,7 +450,7 @@ export default async function handler(req, res) {
         if (arcErr.code === '42P01' || arcErr.code === 'PGRST205') {
           return res.status(200).json({ ok: true, available: false });
         }
-        return res.status(500).json({ error: arcErr.message });
+        return res.status(500).json({ error: formatDbErr(arcErr) });
       }
       return res.status(200).json({ ok: true, available: true, archive: saved });
     }
@@ -452,7 +466,7 @@ export default async function handler(req, res) {
         if (listErr.code === '42P01' || listErr.code === 'PGRST205') {
           return res.status(200).json({ ok: true, available: false, archives: [] });
         }
-        return res.status(500).json({ error: listErr.message });
+        return res.status(500).json({ error: formatDbErr(listErr) });
       }
       return res.status(200).json({ ok: true, available: true, archives: rows || [] });
     }

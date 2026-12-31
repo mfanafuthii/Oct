@@ -61,6 +61,18 @@ function createServerSupabase(supabaseUrl, serverKey, userBearerToken = null) {
   return createClient(supabaseUrl, serverKey, opts);
 }
 
+function isPublishableOrAnonKey(key) {
+  if (!key) return false;
+  if (key.startsWith('sb_publishable_')) return true;
+  if (key.startsWith('eyJ')) {
+    try {
+      const payload = JSON.parse(Buffer.from(key.split('.')[1], 'base64url').toString('utf8'));
+      return payload?.role === 'anon';
+    } catch {}
+  }
+  return false;
+}
+
 export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Cache-Control', 'no-store');
@@ -90,6 +102,9 @@ export default async function handler(req, res) {
 
   if (!supabaseUrl || !serviceKey) {
     return res.status(500).json({ error: 'Missing Supabase env vars' });
+  }
+  if (isPublishableOrAnonKey(serviceKey)) {
+    return res.status(500).json({ error: 'Server key misconfigured in Vercel: use SUPABASE_SECRET_KEY (sb_secret_...) or service_role key, not a publishable/anon key.' });
   }
 
   const authHeader = String(req.headers.authorization || req.headers.Authorization || '').trim();
@@ -127,12 +142,17 @@ export default async function handler(req, res) {
       if (existingSub && existingSub.user_id && existingSub.user_id !== user.id) {
         return res.status(403).json({ error: 'Push endpoint is already registered to another account' });
       }
+      const p256dhKey = String(sub.keys?.p256dh || '').trim().slice(0, 256);
+      const authKey = String(sub.keys?.auth || '').trim().slice(0, 128);
+      if (!p256dhKey || !authKey) {
+        return res.status(400).json({ error: 'Missing Web Push encryption keys (p256dh/auth).' });
+      }
       const { error } = await supabase.from('push_subscriptions').upsert({
         user_id: user.id,
         user_email: myEmail,
         endpoint,
-        p256dh: String(sub.keys?.p256dh || '').slice(0, 256),
-        auth: String(sub.keys?.auth || '').slice(0, 128),
+        p256dh: p256dhKey,
+        auth: authKey,
         platform: String(body.platform || 'web').slice(0, 24),
         updated_at: new Date().toISOString(),
       }, { onConflict: 'endpoint' });

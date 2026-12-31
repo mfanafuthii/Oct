@@ -138,6 +138,7 @@ export default async function handler(req, res) {
   try {
     const supabaseUrl = cleanEnv(process.env.SUPABASE_URL);
     const supabaseServiceKey = getServerSupabaseKey();
+  if (supabaseServiceKey && isPublishableOrAnonKey(supabaseServiceKey)) return res.status(500).json({ error: 'Server key misconfigured in Vercel: use SUPABASE_SECRET_KEY (sb_secret_...) or service_role key, not a publishable/anon key.' });
     const livekitUrl = cleanEnv(process.env.LIVEKIT_URL);
     const livekitApiKey = cleanEnv(process.env.LIVEKIT_API_KEY);
     const livekitApiSecret = cleanEnv(process.env.LIVEKIT_API_SECRET);
