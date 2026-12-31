@@ -37,8 +37,53 @@ async function checkRateLimit(supabaseClient, key, maxHits, windowSec) {
   return { allowed: true, retryAfterSec: 0 };
 }
 
+function resolveServerSupabaseKeyInfo() {
+  const candidates = [
+    { name: 'SUPABASE_SECRET_KEY', value: cleanEnv(process.env.SUPABASE_SECRET_KEY) },
+    { name: 'SUPABASE_SERVICE_ROLE_KEY', value: cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY) },
+  ].filter((c) => Boolean(c.value));
+  const describeKind = (k) => {
+    if (/^[A-Z0-9_]+\s*=/.test(k)) return 'contains NAME= prefix (paste only the key value)';
+    if (k.startsWith('sb_publishable_')) return 'publishable key (sb_publishable_...)';
+    if (k.startsWith('sb_secret_')) return 'secret key (sb_secret_...)';
+    if (k.startsWith('eyJ')) {
+      try {
+        const p = JSON.parse(Buffer.from(k.split('.')[1], 'base64url').toString('utf8'));
+        return `legacy JWT (role: ${p?.role || 'unknown'})`;
+      } catch {}
+      return 'JWT-like value';
+    }
+    return 'unrecognized format';
+  };
+  const valid = candidates.find((c) => !isPublishableOrAnonKey(c.value) && !/^[A-Z0-9_]+\s*=/.test(c.value));
+  if (valid) {
+    return {
+      ok: true,
+      key: valid.value,
+      name: valid.name,
+      skipped: candidates.filter((c) => c !== valid && isPublishableOrAnonKey(c.value)).map((c) => c.name),
+    };
+  }
+  const envName = cleanEnv(process.env.VERCEL_ENV) || 'unknown';
+  if (!candidates.length) {
+    return {
+      ok: false,
+      key: '',
+      name: '',
+      diag: `Missing Supabase secret key in Vercel (${envName}): set SUPABASE_SECRET_KEY (sb_secret_...) and redeploy.`,
+    };
+  }
+  const detail = candidates.map((c) => `${c.name} = ${describeKind(c.value)}`).join('; ');
+  return {
+    ok: false,
+    key: '',
+    name: '',
+    diag: `Server key misconfigured in Vercel (${envName}): ${detail}. Put your sb_secret_... key from Supabase Settings -> API Keys into SUPABASE_SECRET_KEY, remove the wrong value, and redeploy.`,
+  };
+}
+
 function getServerSupabaseKey() {
-  return cleanEnv(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY);
+  return resolveServerSupabaseKeyInfo().key;
 }
 
 function isPublishableOrAnonKey(key) {
@@ -179,11 +224,13 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
 
   const supabaseUrl = cleanEnv(process.env.SUPABASE_URL);
-  const serviceKey = getServerSupabaseKey();
-  if (!supabaseUrl || !serviceKey) {
-    return res.status(500).json({
-      error: 'Server is missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in Vercel Environment Variables.',
-    });
+  const keyInfo = resolveServerSupabaseKeyInfo();
+  const serviceKey = keyInfo.key;
+  if (!supabaseUrl) {
+    return res.status(500).json({ error: 'Server is missing SUPABASE_URL in Vercel Environment Variables.' });
+  }
+  if (!keyInfo.ok) {
+    return res.status(500).json({ error: keyInfo.diag });
   }
 
   const authHeader = String(req.headers.authorization || req.headers.Authorization || '').trim();
@@ -210,7 +257,7 @@ export default async function handler(req, res) {
       if (!err) return 'Database error';
       const msg = String(err.message || err);
       if (err.code === '42501' || /permission denied/i.test(msg)) {
-        return `Permission denied for table (${msg}). Run omn1-supabase-setup-v6.6.1-v19.sql in Supabase SQL Editor and confirm Vercel uses your SUPABASE_SECRET_KEY (sb_secret_...) or service_role key.`;
+        return `Permission denied for table (${msg}). Run omn1-supabase-setup-v6.6.1-v20.sql in Supabase SQL Editor and confirm Vercel uses your SUPABASE_SECRET_KEY (sb_secret_...) or service_role key.`;
       }
       return msg;
     };
@@ -618,7 +665,7 @@ export default async function handler(req, res) {
 
         if (updErr) {
           if (updErr.code === '42703' || /avatar_url/i.test(updErr.message || '')) {
-            return res.status(500).json({ error: 'Run omn1-supabase-setup-v6.6.1-v19.sql in Supabase first to add group avatar support.' });
+            return res.status(500).json({ error: 'Run omn1-supabase-setup-v6.6.1-v20.sql in Supabase first to add group avatar support.' });
           }
           try {
             const { data: rpcRes, error: rpcErr } = await userSupabase.rpc('update_group_info', {
