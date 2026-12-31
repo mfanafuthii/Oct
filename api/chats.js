@@ -610,7 +610,7 @@ export default async function handler(req, res) {
 
         if (updErr) {
           if (updErr.code === '42703' || /avatar_url/i.test(updErr.message || '')) {
-            return res.status(500).json({ error: 'Run omn1-supabase-setup-v6.6.1-v14.sql in Supabase first to add group avatar support.' });
+            return res.status(500).json({ error: 'Run omn1-supabase-setup-v6.6.1-v17.sql in Supabase first to add group avatar support.' });
           }
           try {
             const { data: rpcRes, error: rpcErr } = await userSupabase.rpc('update_group_info', {
@@ -911,6 +911,19 @@ export default async function handler(req, res) {
         if (safeFileData.isTaskList && Array.isArray(safeFileData.items)) {
           safeFileData.title = String(safeFileData.title || 'Action Items').slice(0, 120);
           safeFileData.items = safeFileData.items.slice(0, 30).map((it) => ({ text: String(it?.text || 'Task').slice(0, 240), done: Boolean(it?.done) }));
+        }
+        if (safeFileData.isCallInvite) {
+          const rc = String(safeFileData.roomCode || '').trim();
+          if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(rc)) {
+            return res.status(400).json({ error: 'Invalid call invite room code' });
+          }
+          safeFileData = {
+            isCallInvite: true,
+            callMode: safeFileData.callMode === 'voice' ? 'voice' : 'video',
+            roomCode: rc,
+            callerName: String(safeFileData.callerName || myName || 'Team').slice(0, 80),
+            name: safeFileData.callMode === 'voice' ? 'Voice Call' : 'Video Call',
+          };
         }
         if (safeFileData.duration !== undefined) {
           const d = Number(safeFileData.duration);
@@ -1577,6 +1590,82 @@ export default async function handler(req, res) {
 
       if (thrErr) return res.status(500).json({ error: thrErr.message });
       return res.status(200).json({ ok: true, deleted_thread_id: threadId });
+    }
+
+    if (action === 'get_prefs') {
+      try {
+        const [tpRes, blkRes] = await Promise.all([
+          db.from('user_thread_prefs').select('thread_id, muted_until, archived').eq('user_id', user.id),
+          db.from('user_blocks').select('blocked_email').eq('user_id', user.id),
+        ]);
+        if (tpRes.error && (tpRes.error.code === '42P01' || tpRes.error.code === 'PGRST205')) {
+          return res.status(200).json({ ok: true, available: false, threadPrefs: [], blockedEmails: [] });
+        }
+        if (blkRes.error && (blkRes.error.code === '42P01' || blkRes.error.code === 'PGRST205')) {
+          return res.status(200).json({ ok: true, available: false, threadPrefs: tpRes.data || [], blockedEmails: [] });
+        }
+        return res.status(200).json({
+          ok: true,
+          available: true,
+          threadPrefs: tpRes.data || [],
+          blockedEmails: (blkRes.data || []).map((r) => String(r.blocked_email || '').toLowerCase()).filter(Boolean),
+        });
+      } catch {
+        return res.status(200).json({ ok: true, available: false, threadPrefs: [], blockedEmails: [] });
+      }
+    }
+
+    if (action === 'set_thread_pref' && req.method === 'POST') {
+      const threadId = String(body.thread_id || '').trim();
+      if (!threadId) return res.status(400).json({ error: 'Missing thread_id' });
+      const check = await ensureMember(threadId);
+      if (!check.ok) return res.status(check.status).json({ error: check.error });
+      const patch = {
+        user_id: user.id,
+        user_email: myEmail,
+        thread_id: threadId,
+        updated_at: new Date().toISOString(),
+      };
+      if (body.muted_until !== undefined) {
+        if (!body.muted_until) {
+          patch.muted_until = null;
+        } else {
+          const dt = new Date(body.muted_until);
+          if (isNaN(dt.getTime())) return res.status(400).json({ error: 'Invalid muted_until timestamp' });
+          patch.muted_until = dt.toISOString();
+        }
+      }
+      if (body.archived !== undefined) patch.archived = Boolean(body.archived);
+      const { error: prefErr } = await db.from('user_thread_prefs').upsert(patch, { onConflict: 'user_id,thread_id' });
+      if (prefErr) {
+        if (prefErr.code === '42P01' || prefErr.code === 'PGRST205') {
+          return res.status(200).json({ ok: true, available: false });
+        }
+        return res.status(500).json({ error: prefErr.message });
+      }
+      return res.status(200).json({ ok: true, available: true, thread_id: threadId, muted_until: patch.muted_until, archived: patch.archived });
+    }
+
+    if (action === 'set_block' && req.method === 'POST') {
+      const targetEmail = String(body.target_email || '').trim().toLowerCase();
+      if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail) || targetEmail === myEmail) {
+        return res.status(400).json({ error: 'Invalid target_email' });
+      }
+      const blocked = Boolean(body.blocked);
+      if (blocked) {
+        const { error: blkErr } = await db.from('user_blocks').upsert({ user_id: user.id, user_email: myEmail, blocked_email: targetEmail }, { onConflict: 'user_id,blocked_email' });
+        if (blkErr) {
+          if (blkErr.code === '42P01' || blkErr.code === 'PGRST205') return res.status(200).json({ ok: true, available: false });
+          return res.status(500).json({ error: blkErr.message });
+        }
+      } else {
+        const { error: delErr } = await db.from('user_blocks').delete().eq('user_id', user.id).eq('blocked_email', targetEmail);
+        if (delErr) {
+          if (delErr.code === '42P01' || delErr.code === 'PGRST205') return res.status(200).json({ ok: true, available: false });
+          return res.status(500).json({ error: delErr.message });
+        }
+      }
+      return res.status(200).json({ ok: true, available: true, target_email: targetEmail, blocked });
     }
 
     return res.status(400).json({ error: `Unknown action: ${action}` });

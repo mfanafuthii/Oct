@@ -1,20 +1,20 @@
-const CACHE_NAME = 'omn1-teams-shell-v6.6.1-v14';
+const CACHE_NAME = 'omn1-teams-shell-v6.6.1-v17';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
-  '/assets/config.js?v=6.6.1-v14',
-  '/assets/boot.min.js?v=6.6.1-v14',
-  '/assets/app.min.css?v=6.6.1-v14',
-  '/assets/app.min.js?v=6.6.1-v14',
-  '/assets/bg-proc.min.js?v=6.6.1-v14',
+  '/assets/config.js?v=6.6.1-v17',
+  '/assets/boot.min.js?v=6.6.1-v17',
+  '/assets/app.min.css?v=6.6.1-v17',
+  '/assets/app.min.js?v=6.6.1-v17',
+  '/assets/bg-proc.min.js?v=6.6.1-v17',
   '/manifest.json',
-  '/favicon.ico?v=6.6.1-v14',
-  '/favicon.png?v=6.6.1-v14',
-  '/omn1-logo.png?v=6.6.1-v14',
-  '/icon-192.png?v=6.6.1-v14',
-  '/icon-512.png?v=6.6.1-v14',
-  '/icon-maskable-512.png?v=6.6.1-v14',
-  '/apple-touch-icon.png?v=6.6.1-v14',
+  '/favicon.ico?v=6.6.1-v17',
+  '/favicon.png?v=6.6.1-v17',
+  '/omn1-logo.png?v=6.6.1-v17',
+  '/icon-192.png?v=6.6.1-v17',
+  '/icon-512.png?v=6.6.1-v17',
+  '/icon-maskable-512.png?v=6.6.1-v17',
+  '/apple-touch-icon.png?v=6.6.1-v17',
 ];
 
 self.addEventListener('install', (event) => {
@@ -90,8 +90,8 @@ self.addEventListener('push', (event) => {
 
   const options = {
     body: payload.body || '',
-    icon: '/icon-192.png?v=6.6.1-v14',
-    badge: '/icon-192.png?v=6.6.1-v14',
+    icon: '/icon-192.png?v=6.6.1-v17',
+    badge: '/icon-192.png?v=6.6.1-v17',
     tag: payload.tag || 'omn1-general',
     renotify: !payload.silent,
     silent: Boolean(payload.silent),

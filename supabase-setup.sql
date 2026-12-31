@@ -1,5 +1,5 @@
 -- =============================================================================
--- OMN1 TEAMS APP v6.6.1 (v14) — GROUP ADMINS, MULTI-PIN, PERSISTENT RATE LIMITS, ACCOUNT CLEANUP & HARDENING
+-- OMN1 TEAMS APP v6.6.1 (v17) — GROUP ADMINS, MULTI-PIN, PERSISTENT RATE LIMITS, ACCOUNT CLEANUP & HARDENING
 -- Make sure NO text is highlighted in the SQL Editor before clicking "Run".
 -- =============================================================================
 
@@ -1423,3 +1423,67 @@ grant execute on function public.check_rate_limit(text, int, int) to service_rol
 
 -- 11. Force PostgREST to reload schema cache IMMEDIATELY (prevents 404 on /rest/v1/rpc/create_or_get_dm)
 NOTIFY pgrst, 'reload schema';
+
+-- 12. Optional v17 columns & tables (meeting duration/recurring reminders, cross-device mute/block, past-meeting archives)
+alter table public.meetings add column if not exists duration_min int not null default 60;
+alter table public.meetings add column if not exists last_reminder_occ text;
+
+create table if not exists public.user_thread_prefs (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  user_email text not null,
+  thread_id uuid not null references public.chat_threads(id) on delete cascade,
+  muted_until timestamptz,
+  archived boolean not null default false,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, thread_id)
+);
+alter table public.user_thread_prefs enable row level security;
+drop policy if exists "teams_thread_prefs_own" on public.user_thread_prefs;
+create policy "teams_thread_prefs_own"
+  on public.user_thread_prefs
+  for all
+  to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+create index if not exists idx_user_thread_prefs_email_thread on public.user_thread_prefs (lower(user_email), thread_id);
+
+create table if not exists public.user_blocks (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  user_email text not null,
+  blocked_email text not null,
+  created_at timestamptz not null default now(),
+  primary key (user_id, blocked_email)
+);
+alter table public.user_blocks enable row level security;
+drop policy if exists "teams_user_blocks_own" on public.user_blocks;
+create policy "teams_user_blocks_own"
+  on public.user_blocks
+  for all
+  to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+create index if not exists idx_user_blocks_email_target on public.user_blocks (lower(user_email), lower(blocked_email));
+
+create table if not exists public.meeting_archives (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  user_email text not null,
+  room_code text not null,
+  title text not null default '',
+  transcript_lines jsonb not null default '[]'::jsonb,
+  summary_text text not null default '',
+  attendance_csv text not null default '',
+  created_at timestamptz not null default now()
+);
+alter table public.meeting_archives enable row level security;
+drop policy if exists "teams_meeting_archives_own" on public.meeting_archives;
+create policy "teams_meeting_archives_own"
+  on public.meeting_archives
+  for all
+  to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+create index if not exists idx_meeting_archives_user_created on public.meeting_archives (user_id, created_at desc);
+
+NOTIFY pgrst, 'reload schema';
+

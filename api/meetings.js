@@ -151,10 +151,12 @@ export default async function handler(req, res) {
     }
 
     if (action === 'list') {
-      const [ownedRes, invRes] = await Promise.all([
+      const colsFull = 'id, title, description, room_code, start_time, duration_min, host_id, host_email, invitees, recurrence, rsvps, timezone, waiting_room, reminder_sent, created_at';
+      const colsBase = 'id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, waiting_room, reminder_sent, created_at';
+      const runList = (cols) => Promise.all([
         supabase
           .from('meetings')
-          .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, waiting_room, reminder_sent, created_at')
+          .select(cols)
           .neq('description', '[INSTANT]')
           .eq('host_id', user.id)
           .order('start_time', { ascending: true })
@@ -162,13 +164,17 @@ export default async function handler(req, res) {
         myEmail
           ? supabase
               .from('meetings')
-              .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, waiting_room, reminder_sent, created_at')
+              .select(cols)
               .neq('description', '[INSTANT]')
               .contains('invitees', [myEmail])
               .order('start_time', { ascending: true })
               .limit(200)
           : Promise.resolve({ data: [], error: null }),
       ]);
+      let [ownedRes, invRes] = await runList(colsFull);
+      if ((ownedRes.error && /duration_min|column|schema/i.test(ownedRes.error.message || '')) || (invRes.error && /duration_min|column|schema/i.test(invRes.error.message || ''))) {
+        [ownedRes, invRes] = await runList(colsBase);
+      }
       if (ownedRes.error) return res.status(500).json({ error: ownedRes.error.message });
       if (invRes.error) return res.status(500).json({ error: invRes.error.message });
       const byId = new Map();
@@ -180,7 +186,8 @@ export default async function handler(req, res) {
     }
 
     if (action === 'create' && req.method === 'POST') {
-      const { title, description, room_code, start_time, invitees, recurrence, timezone, waiting_room } = body;
+      const { title, description, room_code, start_time, duration_min, invitees, recurrence, timezone, waiting_room } = body;
+      const parsedDur = Math.max(15, Math.min(240, Number(duration_min) || 60));
       const cleanRoom = String(room_code || '').trim();
       if (!title || !cleanRoom || !start_time || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(cleanRoom)) {
         return res.status(400).json({ error: 'Missing or invalid title, room_code, or start_time' });
@@ -206,24 +213,35 @@ export default async function handler(req, res) {
       const safeDesc = description === '[INSTANT]' ? '' : (description || '');
 
       const initialRsvps = { [myEmail]: 'accepted' };
-      const { data, error } = await supabase
+      const insertRow = {
+        title: String(title).slice(0, 200),
+        description: String(safeDesc).slice(0, 2000),
+        room_code: cleanRoom,
+        start_time: parsedStart.toISOString(),
+        duration_min: parsedDur,
+        host_id: user.id,
+        host_email: myEmail,
+        invitees: cleanInvitees,
+        recurrence: cleanRec,
+        rsvps: initialRsvps,
+        timezone: cleanTz,
+        waiting_room: Boolean(waiting_room),
+        reminder_sent: false,
+      };
+      let { data, error } = await supabase
         .from('meetings')
-        .insert({
-          title: String(title).slice(0, 200),
-          description: String(safeDesc).slice(0, 2000),
-          room_code: cleanRoom,
-          start_time: parsedStart.toISOString(),
-          host_id: user.id,
-          host_email: myEmail,
-          invitees: cleanInvitees,
-          recurrence: cleanRec,
-          rsvps: initialRsvps,
-          timezone: cleanTz,
-          waiting_room: Boolean(waiting_room),
-          reminder_sent: false,
-        })
-        .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, waiting_room, reminder_sent, created_at')
+        .insert(insertRow)
+        .select('id, title, description, room_code, start_time, duration_min, host_id, host_email, invitees, recurrence, rsvps, timezone, waiting_room, reminder_sent, created_at')
         .single();
+      if (error && /duration_min|column|schema/i.test(error.message || '')) {
+        delete insertRow.duration_min;
+        ({ data, error } = await supabase
+          .from('meetings')
+          .insert(insertRow)
+          .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, waiting_room, reminder_sent, created_at')
+          .single());
+        if (data) data.duration_min = parsedDur;
+      }
 
       if (error) return res.status(500).json({ error: error.message });
       return res.status(201).json({ meeting: data });
@@ -231,7 +249,7 @@ export default async function handler(req, res) {
 
 
     if (action === 'update' && req.method === 'POST') {
-      const { meeting_id, title, description, start_time, invitees, recurrence, timezone, waiting_room } = body;
+      const { meeting_id, title, description, start_time, duration_min, invitees, recurrence, timezone, waiting_room } = body;
       if (!meeting_id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(meeting_id))) {
         return res.status(400).json({ error: 'Invalid meeting_id' });
       }
@@ -250,7 +268,10 @@ export default async function handler(req, res) {
         if (!cleanTitle) return res.status(400).json({ error: 'Meeting title cannot be empty' });
         patch.title = cleanTitle;
       }
-      if (description !== undefined) patch.description = String(description || '').slice(0, 2000);
+      if (description !== undefined) {
+        const dStr = String(description || '').slice(0, 2000);
+        patch.description = dStr.trim() === '[INSTANT]' ? '' : dStr;
+      }
       if (start_time !== undefined) {
         const parsedStart = new Date(start_time);
         if (isNaN(parsedStart.getTime())) return res.status(400).json({ error: 'Invalid start_time timestamp' });
@@ -266,13 +287,25 @@ export default async function handler(req, res) {
       }
       if (timezone !== undefined) patch.timezone = String(timezone || 'UTC').slice(0, 64);
       if (waiting_room !== undefined) patch.waiting_room = Boolean(waiting_room);
+      if (duration_min !== undefined) patch.duration_min = Math.max(15, Math.min(240, Number(duration_min) || 60));
 
-      const { data: updated, error: updErr } = await supabase
+      let { data: updated, error: updErr } = await supabase
         .from('meetings')
         .update(patch)
         .eq('id', meeting_id)
-        .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, waiting_room, reminder_sent, created_at')
+        .select('id, title, description, room_code, start_time, duration_min, host_id, host_email, invitees, recurrence, rsvps, timezone, waiting_room, reminder_sent, created_at')
         .single();
+      if (updErr && /duration_min|column|schema/i.test(updErr.message || '')) {
+        const savedDur = patch.duration_min;
+        delete patch.duration_min;
+        ({ data: updated, error: updErr } = await supabase
+          .from('meetings')
+          .update(patch)
+          .eq('id', meeting_id)
+          .select('id, title, description, room_code, start_time, host_id, host_email, invitees, recurrence, rsvps, timezone, waiting_room, reminder_sent, created_at')
+          .single());
+        if (updated && savedDur) updated.duration_min = savedDur;
+      }
       if (updErr) return res.status(500).json({ error: updErr.message });
       return res.status(200).json({ ok: true, meeting: updated });
     }
@@ -348,7 +381,7 @@ export default async function handler(req, res) {
       const { data: existing } = await supabase
         .from('meetings')
         .select('id, host_id, host_email')
-        .eq('room_code', room_code)
+        .eq('room_code', cleanPinRoom)
         .maybeSingle();
 
       if (existing) {
@@ -381,6 +414,47 @@ export default async function handler(req, res) {
         if (insErr) return res.status(500).json({ error: insErr.message });
       }
       return res.status(200).json({ ok: true, pinEnabled: Boolean(pinHash) });
+    }
+
+    if (action === 'save_archive') {
+      const { room_code, title, transcript_lines, summary_text, attendance_csv } = body;
+      const safeRoom = String(room_code || 'omn1-meeting').trim().slice(0, 120);
+      const { data: saved, error: arcErr } = await supabase
+        .from('meeting_archives')
+        .insert({
+          user_id: user.id,
+          user_email: myEmail,
+          room_code: safeRoom,
+          title: String(title || safeRoom).slice(0, 200),
+          transcript_lines: Array.isArray(transcript_lines) ? transcript_lines.slice(0, 500) : [],
+          summary_text: String(summary_text || '').slice(0, 12000),
+          attendance_csv: String(attendance_csv || '').slice(0, 32000),
+        })
+        .select('id, room_code, title, transcript_lines, summary_text, attendance_csv, created_at')
+        .single();
+      if (arcErr) {
+        if (arcErr.code === '42P01' || arcErr.code === 'PGRST205') {
+          return res.status(200).json({ ok: true, available: false });
+        }
+        return res.status(500).json({ error: arcErr.message });
+      }
+      return res.status(200).json({ ok: true, available: true, archive: saved });
+    }
+
+    if (action === 'list_archives') {
+      const { data: rows, error: listErr } = await supabase
+        .from('meeting_archives')
+        .select('id, room_code, title, transcript_lines, summary_text, attendance_csv, created_at')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(50);
+      if (listErr) {
+        if (listErr.code === '42P01' || listErr.code === 'PGRST205') {
+          return res.status(200).json({ ok: true, available: false, archives: [] });
+        }
+        return res.status(500).json({ error: listErr.message });
+      }
+      return res.status(200).json({ ok: true, available: true, archives: rows || [] });
     }
 
     return res.status(400).json({ error: `Unknown action: ${action}` });

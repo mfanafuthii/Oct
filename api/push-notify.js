@@ -185,7 +185,35 @@ export default async function handler(req, res) {
           inv.forEach((em) => { if (em && em !== myEmail) allowedSet.add(em); });
         }
       }
-      const targetEmails = rawTargets.filter((e) => allowedSet.has(e)).slice(0, 50);
+      let targetEmails = rawTargets.filter((e) => allowedSet.has(e)).slice(0, 50);
+      if (!targetEmails.length) return res.status(200).json({ ok: true, delivered: 0 });
+      try {
+        const suppressed = new Set();
+        const { data: blkRows } = await supabase
+          .from('user_blocks')
+          .select('user_email')
+          .in('user_email', targetEmails)
+          .eq('blocked_email', myEmail);
+        for (const br of blkRows || []) {
+          if (br?.user_email) suppressed.add(String(br.user_email).toLowerCase());
+        }
+        const tagId = String(body.tag || '').trim();
+        const isThreadUuid = /^[0-9a-f-]{36}$/i.test(tagId);
+        if (isThreadUuid && !body.isCall) {
+          const { data: prefRows } = await supabase
+            .from('user_thread_prefs')
+            .select('user_email, muted_until')
+            .in('user_email', targetEmails)
+            .eq('thread_id', tagId);
+          const nowMs = Date.now();
+          for (const pr of prefRows || []) {
+            if (pr?.user_email && pr?.muted_until && new Date(pr.muted_until).getTime() > nowMs) {
+              suppressed.add(String(pr.user_email).toLowerCase());
+            }
+          }
+        }
+        targetEmails = targetEmails.filter((e) => !suppressed.has(e));
+      } catch {}
       if (!targetEmails.length) return res.status(200).json({ ok: true, delivered: 0 });
 
       const { data: subs } = await supabase

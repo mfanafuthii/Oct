@@ -90,18 +90,44 @@ export default async function handler(req, res) {
     const { data: meetings, error } = await supabase
       .from('meetings')
       .select('*')
-      .eq('reminder_sent', false)
       .neq('description', '[INSTANT]')
-      .gte('start_time', new Date(now).toISOString())
-      .lte('start_time', new Date(windowEnd).toISOString());
+      .limit(500);
 
     if (error) return res.status(500).json({ error: error.message });
 
+    const getNextOccurrence = (m) => {
+      const base = new Date(m.start_time);
+      if (isNaN(base.getTime())) return null;
+      const rec = String(m.recurrence || 'none').toLowerCase();
+      if (rec === 'none') {
+        if (m.reminder_sent) return null;
+        return base.getTime() >= now && base.getTime() <= windowEnd ? base : null;
+      }
+      const probe = new Date(base);
+      let guard = 0;
+      while (probe.getTime() < now && guard < 400) {
+        if (rec === 'daily') probe.setUTCDate(probe.getUTCDate() + 1);
+        else if (rec === 'weekly') probe.setUTCDate(probe.getUTCDate() + 7);
+        else if (rec === 'monthly') probe.setUTCMonth(probe.getUTCMonth() + 1);
+        else return null;
+        guard++;
+      }
+      if (probe.getTime() < now || probe.getTime() > windowEnd) return null;
+      const occKey = probe.toISOString().slice(0, 10);
+      if (m.last_reminder_occ && String(m.last_reminder_occ) === occKey) return null;
+      return probe;
+    };
+
     let sentCount = 0;
     for (const m of meetings || []) {
+      const occDt = getNextOccurrence(m);
+      if (!occDt) continue;
+      const rsvps = m.rsvps && typeof m.rsvps === 'object' ? m.rsvps : {};
+      const isDeclined = (em) => String(rsvps[String(em).toLowerCase()] || '').toLowerCase() === 'declined';
       const hostEmail = (m.host_email || '').trim().toLowerCase();
-      const invitees = [...new Set((m.invitees || []).map((e) => String(e).trim().toLowerCase()).filter(Boolean))];
-      const toField = hostEmail ? [hostEmail] : (invitees.length ? [invitees[0]] : []);
+      const invitees = [...new Set((m.invitees || []).map((e) => String(e).trim().toLowerCase()).filter((e) => e && !isDeclined(e)))];
+      const hostOk = hostEmail && !isDeclined(hostEmail);
+      const toField = hostOk ? [hostEmail] : (invitees.length ? [invitees[0]] : []);
       if (!toField.length) continue;
       const bccField = invitees.filter((e) => e !== toField[0]);
 
@@ -114,7 +140,7 @@ export default async function handler(req, res) {
           <div style="font-family:sans-serif;background:#f5f5f5;color:#242424;padding:24px;border-radius:12px;border:1px solid #e1e1e1;">
             <h2 style="color:#047857;margin:0 0 10px;">OMN1 Teams Meeting Reminder</h2>
             <p>Your meeting <strong>${escapeHtml(m.title)}</strong> is starting soon.</p>
-            <p style="color:#616161;">Time: ${new Date(m.start_time).toUTCString()}</p>
+            <p style="color:#616161;">Time: ${occDt.toUTCString()}</p>
             <a href="${escapeHtml(joinLink)}" style="display:inline-block;margin-top:12px;padding:12px 20px;background:#10c98f;color:#041a12;text-decoration:none;font-weight:700;border-radius:8px;">
               Join Video Conference
             </a>
@@ -133,7 +159,16 @@ export default async function handler(req, res) {
       });
 
       if (emailRes.ok) {
-        await supabase.from('meetings').update({ reminder_sent: true }).eq('id', m.id);
+        const rec = String(m.recurrence || 'none').toLowerCase();
+        if (rec === 'none') {
+          await supabase.from('meetings').update({ reminder_sent: true }).eq('id', m.id);
+        } else {
+          const occKey = occDt.toISOString().slice(0, 10);
+          const { error: uErr } = await supabase.from('meetings').update({ last_reminder_occ: occKey }).eq('id', m.id);
+          if (uErr && /last_reminder_occ|column|schema/i.test(uErr.message || '')) {
+            await supabase.from('meetings').update({ reminder_sent: true }).eq('id', m.id);
+          }
+        }
         sentCount++;
       }
     }

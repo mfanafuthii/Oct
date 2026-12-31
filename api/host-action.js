@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
-import { RoomServiceClient, TrackSource } from 'livekit-server-sdk';
+import * as lkSdk from 'livekit-server-sdk';
+const { RoomServiceClient, TrackSource, TrackType, DataPacket_Kind } = lkSdk;
 
 function cleanEnv(val) {
   return String(val || '').trim().replace(/^['"]|['"]$/g, '');
@@ -157,18 +158,94 @@ export default async function handler(req, res) {
       return next;
     }
 
+    const isAudioTrack = (track) => {
+      if (!track) return false;
+      const tType = track.type;
+      const tSrc = track.source;
+      const mime = String(track.mimeType || '').toLowerCase();
+      return (
+        (TrackType?.AUDIO !== undefined && tType === TrackType.AUDIO) ||
+        tType === 0 ||
+        String(tType || '').toUpperCase() === 'AUDIO' ||
+        (TrackSource?.MICROPHONE !== undefined && tSrc === TrackSource.MICROPHONE) ||
+        tSrc === 2 ||
+        String(tSrc || '').toUpperCase() === 'MICROPHONE' ||
+        (TrackSource?.SCREEN_SHARE_AUDIO !== undefined && tSrc === TrackSource.SCREEN_SHARE_AUDIO) ||
+        tSrc === 4 ||
+        String(tSrc || '').toUpperCase() === 'SCREEN_SHARE_AUDIO' ||
+        mime.startsWith('audio/')
+      );
+    };
+    const isVideoTrack = (track) => {
+      if (!track) return false;
+      const tType = track.type;
+      const mime = String(track.mimeType || '').toLowerCase();
+      return (
+        (TrackType?.VIDEO !== undefined && tType === TrackType.VIDEO) ||
+        tType === 1 ||
+        String(tType || '').toUpperCase() === 'VIDEO' ||
+        mime.startsWith('video/')
+      );
+    };
+    const isCameraTrack = (track) => {
+      if (!isVideoTrack(track)) return false;
+      const tSrc = track.source;
+      return (
+        (TrackSource?.CAMERA !== undefined && tSrc === TrackSource.CAMERA) ||
+        tSrc === 1 ||
+        String(tSrc || '').toUpperCase() === 'CAMERA'
+      );
+    };
+    const isScreenTrack = (track) => {
+      if (!isVideoTrack(track)) return false;
+      const tSrc = track.source;
+      return (
+        (TrackSource?.SCREEN_SHARE !== undefined && tSrc === TrackSource.SCREEN_SHARE) ||
+        tSrc === 3 ||
+        String(tSrc || '').toUpperCase() === 'SCREEN_SHARE'
+      );
+    };
+
     if (action === 'mute_all') {
       const participants = await roomService.listParticipants(room);
+      let mutedCount = 0;
+      let alreadyMuted = 0;
+      let failedCount = 0;
+      const targetIdentities = [];
       for (const p of participants) {
+        if (!p?.identity) continue;
         if (p.identity === user.id || p.identity === meetingRow.host_id) continue;
+        targetIdentities.push(p.identity);
         for (const track of p.tracks || []) {
-          const isAudio = track.type === 0 || track.type === 'AUDIO';
-          if (isAudio && !track.muted) {
+          if (!isAudioTrack(track) || !track.sid) continue;
+          if (track.muted === true) {
+            alreadyMuted++;
+            continue;
+          }
+          try {
             await roomService.mutePublishedTrack(room, p.identity, track.sid, true);
+            mutedCount++;
+          } catch (muteErr) {
+            failedCount++;
+            console.warn('mute_all track error:', p.identity, track.sid, muteErr?.message || muteErr);
           }
         }
       }
-      return res.status(200).json({ ok: true, action: 'mute_all' });
+      if (targetIdentities.length && typeof roomService.sendData === 'function') {
+        try {
+          const payload = new TextEncoder().encode(JSON.stringify({ type: 'host_mute', scope: 'all', trackKind: 'audio', server: true, ts: Date.now() }));
+          await roomService.sendData(room, payload, DataPacket_Kind?.RELIABLE ?? 0, { destinationIdentities: targetIdentities });
+        } catch {}
+      }
+      return res.status(200).json({
+        ok: true,
+        action: 'mute_all',
+        mutedCount,
+        alreadyMuted,
+        failedCount,
+        participantCount: targetIdentities.length,
+        targetIdentities,
+      });
     }
 
     if (action === 'mute_participant') {
@@ -181,21 +258,29 @@ export default async function handler(req, res) {
       const target = participants.find((p) => p.identity === String(identity));
       if (!target) return res.status(404).json({ error: 'Participant not found' });
       let mutedCount = 0;
+      let failedCount = 0;
       for (const track of target.tracks || []) {
-        const isAudio = track.type === 0 || track.type === 'AUDIO';
-        const isVideo = track.type === 1 || track.type === 'VIDEO';
-        const isCam = isVideo && (track.source === 1 || track.source === 'CAMERA');
-        const isScreen = isVideo && (track.source === 3 || track.source === 'SCREEN_SHARE');
-        if (
-          (targetKind === 'audio' && isAudio && !track.muted) ||
-          (targetKind === 'video' && isCam && !track.muted) ||
-          (targetKind === 'screen' && isScreen && !track.muted)
-        ) {
+        if (!track?.sid) continue;
+        const match =
+          (targetKind === 'audio' && isAudioTrack(track)) ||
+          (targetKind === 'video' && isCameraTrack(track)) ||
+          (targetKind === 'screen' && isScreenTrack(track));
+        if (!match || track.muted === true) continue;
+        try {
           await roomService.mutePublishedTrack(room, target.identity, track.sid, true);
           mutedCount++;
+        } catch (muteErr) {
+          failedCount++;
+          console.warn('mute_participant track error:', target.identity, track.sid, muteErr?.message || muteErr);
         }
       }
-      return res.status(200).json({ ok: true, action: 'mute_participant', identity, trackKind: targetKind, mutedCount });
+      if (typeof roomService.sendData === 'function') {
+        try {
+          const payload = new TextEncoder().encode(JSON.stringify({ type: 'host_mute', target: target.identity, trackKind: targetKind, server: true, ts: Date.now() }));
+          await roomService.sendData(room, payload, DataPacket_Kind?.RELIABLE ?? 0, { destinationIdentities: [target.identity] });
+        } catch {}
+      }
+      return res.status(200).json({ ok: true, action: 'mute_participant', identity, trackKind: targetKind, mutedCount, failedCount });
     }
 
     if (action === 'set_screen_share_permission') {
